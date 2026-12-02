@@ -101,6 +101,20 @@
         chk(await sb.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true, data: meta, emailRedirectTo: base() + 'account.html' } }));
       },
       async submitSellQuote(p) { return chk(await sb.rpc('submit_sell_quote', { p: p })); },
+      async signAgreement(p, files) {
+        var folder = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+        var paths = [];
+        for (var i = 0; i < (files || []).length && i < 2; i++) {
+          var fl = files[i], ext = ((fl.name || '').split('.').pop() || '').toLowerCase();
+          if (['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'pdf'].indexOf(ext) < 0) ext = fl.type === 'application/pdf' ? 'pdf' : fl.type === 'image/png' ? 'png' : 'jpg';
+          var path = folder + '/' + (i + 1) + '.' + ext;
+          var up = await sb.storage.from('seller-ids').upload(path, fl, { contentType: fl.type || 'image/jpeg', upsert: false });
+          if (up.error) throw new Error('Your ID photo did not upload (' + up.error.message + '). Please try again.');
+          paths.push(path);
+        }
+        p.id_photo_paths = paths;
+        return chk(await sb.rpc('sign_seller_agreement', { p: p }));
+      },
 
       /* notifications */
       async notifications() { return chk(await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(60)); },
@@ -117,11 +131,24 @@
           sb.from('offers').select('*').order('updated_at', { ascending: false }),
           sb.from('quote_requests').select('*').order('created_at', { ascending: false }).limit(500),
           sb.from('offer_events').select('*').order('id', { ascending: false }).limit(300),
-          sb.from('admin_wa_log').select('*')
+          sb.from('admin_wa_log').select('*'),
+          sb.from('seller_agreements').select('id,quote_id,ref,full_name,phone,email,programme,account_number,quantity,price_agreed,created_at').order('created_at', { ascending: false }).limit(1000)
         ]);
-        return { profiles: chk(res[0]), listings: chk(res[1]), offers: chk(res[2]), quotes: chk(res[3]), events: chk(res[4]), waLog: chk(res[5]) };
+        return { profiles: chk(res[0]), listings: chk(res[1]), offers: chk(res[2]), quotes: chk(res[3]), events: chk(res[4]), waLog: chk(res[5]),
+                 agreements: res[6].error ? [] : res[6].data };
       },
       async adminSetQuoteStatus(id, status) { chk(await sb.rpc('admin_set_quote_status', { p_quote: id, p_status: status })); },
+      async adminMarkAgreementSent(quoteId) { chk(await sb.rpc('admin_mark_agreement_sent', { p_quote: quoteId })); },
+      async adminGetAgreement(id) {
+        var a = chk(await sb.from('seller_agreements').select('*').eq('id', id).maybeSingle());
+        if (!a) return null;
+        a.photos = [];
+        for (var i = 0; i < (a.id_photo_paths || []).length; i++) {
+          var path = a.id_photo_paths[i], r = await sb.storage.from('seller-ids').createSignedUrl(path, 3600);
+          a.photos.push({ path: path, url: r.error ? null : r.data.signedUrl, pdf: /\.pdf$/i.test(path) });
+        }
+        return a;
+      },
       async adminCreateListing(p) { return chk(await sb.rpc('admin_create_listing', { p: p })); },
       async adminUpdateQuoteContact(id, name, phone) { chk(await sb.rpc('admin_update_quote_contact', { p_quote: id, p_name: name, p_phone: phone })); },
       async adminSetQuoteEmail(id, email) { chk(await sb.rpc('admin_set_quote_email', { p_quote: id, p_email: email })); },
@@ -171,7 +198,7 @@
     function load() {
       var d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (!d || !d.profiles) { d = seed(); save(d); }
-      ['notifications', 'quotes', 'waLog'].forEach(function (k) { if (!d[k]) d[k] = []; });
+      ['notifications', 'quotes', 'waLog', 'agreements'].forEach(function (k) { if (!d[k]) d[k] = []; });
       return d;
     }
     function save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -363,7 +390,32 @@
       async adminData() {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
         return clone({ profiles: db.profiles.slice().reverse(), listings: db.listings.slice().reverse(), offers: db.offers.slice().sort(function (a, b) { return b.updated_at < a.updated_at ? -1 : 1; }),
-          quotes: db.quotes.slice().reverse(), events: db.events.slice().reverse(), waLog: db.waLog });
+          quotes: db.quotes.slice().reverse(), events: db.events.slice().reverse(), waLog: db.waLog, agreements: db.agreements.slice().reverse() });
+      },
+      async adminMarkAgreementSent(quoteId) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        var q = db.quotes.find(function (x) { return x.id === quoteId; }); if (q && !q.agreement_sent_at) { q.agreement_sent_at = now(); save(db); }
+      },
+      async adminGetAgreement(id) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        var a = db.agreements.find(function (x) { return x.id === id; }); if (!a) return null;
+        a = clone(a); a.photos = (a.photo_data || []).map(function (d, i) { return { path: a.id_photo_paths[i], url: d, pdf: /^data:application\/pdf/.test(d) }; }); return a;
+      },
+      async signAgreement(p, files) {
+        var db = load(), name = String(p.full_name || '').trim().replace(/\s+/g, ' ');
+        if (!files || !files.length) fail('Please add a photo of your passport or ID.');
+        if (name.toLowerCase() !== String(p.signature || '').trim().replace(/\s+/g, ' ').toLowerCase()) fail('Your signature must be your full name, typed exactly as above.');
+        var data = [];
+        for (var i = 0; i < files.length && i < 2; i++) {
+          data.push(await new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok(r.result.length < 1.5e6 ? r.result : ''); }; r.readAsDataURL(files[i]); }));
+        }
+        var ref = /^Q-[0-9A-F]{6}$/.test(p.ref || '') ? p.ref : '';
+        var q = ref && db.quotes.find(function (x) { return x.id.replace(/-/g, '').slice(0, 6).toUpperCase() === ref.slice(2); });
+        var a = { id: uuid(), quote_id: q ? q.id : null, ref: ref, full_name: name, phone: p.phone, email: (p.email || '').trim().toLowerCase(), programme: p.programme.trim(),
+          account_number: p.account_number.trim(), quantity: Number(p.quantity), price_agreed: p.price_agreed.trim(), signature: p.signature.trim(), accepted: true,
+          terms_version: 'Version 1.0, 1 August 2026', ip: '127.0.0.1 (demo)', user_agent: navigator.userAgent, id_photo_paths: data.map(function (d, i) { return 'demo/' + (i + 1); }), photo_data: data, created_at: now() };
+        db.agreements.push(a); save(db);
+        return { id: a.id, signed_at: a.created_at, ref: ref, attached: !!q, terms_version: a.terms_version };
       },
       async adminSetQuoteEmail(id, email) {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');

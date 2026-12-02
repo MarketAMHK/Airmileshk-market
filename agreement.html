@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Selling agreement | AirMilesHK Admin</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/market.css">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<style>
+.doc{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 6px 30px rgba(11,31,69,.12);max-width:780px;margin:0 auto}
+.doc-head{background:var(--navy,#0B1F45);color:#fff;padding:26px 32px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.doc-head img{width:150px;height:auto}
+.doc-head .t{font-family:'Cormorant Garamond',serif;font-size:1.6rem;color:var(--gold,#C49A3C);text-align:right;line-height:1.1}
+.doc-head .t small{display:block;font-family:'JetBrains Mono',monospace;font-size:.68rem;letter-spacing:.12em;color:rgba(255,255,255,.7);margin-top:6px}
+.doc-body{padding:26px 32px}
+.doc-body h3{font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold,#C49A3C);margin:22px 0 8px;border-bottom:1px solid #eee;padding-bottom:6px}
+.doc-body h3:first-child{margin-top:0}
+.doc dl{display:grid;grid-template-columns:200px 1fr;gap:8px 16px;margin:0;font-size:.92rem}
+.doc dt{color:#6b7280}.doc dd{margin:0;color:var(--navy,#0B1F45);font-weight:500;word-break:break-word}
+.doc .sig{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.8rem;color:var(--navy,#0B1F45);border-bottom:1px solid #ccc;display:inline-block;padding:0 12px 2px;margin-top:4px}
+.doc .ids{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.doc .ids img{width:100%;border:1px solid #e5e7eb;border-radius:8px}
+.doc .terms{font-size:.8rem;color:#4A5E78;line-height:1.55}
+.doc-foot{font-size:.75rem;color:#8A9BB5;padding:0 32px 24px}
+@media(max-width:560px){.doc dl{grid-template-columns:1fr}.doc .ids{grid-template-columns:1fr}.doc-head{flex-direction:column;align-items:flex-start}.doc-head .t{text-align:left}}
+@media print{
+  #hk-header,#hk-footer,.page-hero,.no-print,.demo-bar,.wa-float,.hk-wa{display:none!important}
+  body{background:#fff}.sec{padding:0!important}.doc{box-shadow:none;max-width:none;border-radius:0}
+  .doc-head{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .doc .ids{page-break-inside:avoid}
+}
+</style>
+</head><body>
+<div id="hk-header"></div>
+<main>
+<section class="page-hero no-print"><div class="W">
+  <div class="ey">Admin · Agreements</div>
+  <h1>Selling <em>agreement</em></h1>
+</div></section>
+<section class="sec"><div class="W">
+  <div class="actions mb no-print" style="max-width:780px;margin-left:auto;margin-right:auto">
+    <a class="btn ol" href="/admin.html">← Admin</a>
+    <button class="btn" type="button" id="pdf">Download PDF</button>
+  </div>
+  <div id="doc" class="doc"><div class="doc-body">Loading…</div></div>
+</div></section>
+</main>
+<div id="hk-footer"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/assets/js/config.js"></script><script src="/assets/js/programmes.js"></script><script src="/assets/js/api.js"></script><script src="/assets/js/app.js"></script>
+<script src="/assets/js/page-agreement.js"></script>
+</body></html>

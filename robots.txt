@@ -2,6 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /admin.html
 Disallow: /share-list.html
+Disallow: /agree
+Disallow: /agreement.html
 Disallow: /account.html
 Disallow: /deal.html
 Disallow: /login.html

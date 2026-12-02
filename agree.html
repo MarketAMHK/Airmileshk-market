@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Selling Agreement — Sign Online | AirMilesHK</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/market.css">
+<link rel="icon" type="image/png" href="/assets/favicon.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<style>
+.terms-card ol{margin:0;padding-left:20px}
+.terms-card li{margin:0 0 10px;font-size:.92rem;line-height:1.6;color:var(--t2,#4A5E78)}
+.terms-card li strong{color:var(--navy,#0B1F45)}
+.terms-card .ver{font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.08em;color:var(--t3,#8A9BB5);margin-top:12px}
+.sig-input{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.5rem}
+.phone-row{display:grid;grid-template-columns:150px 1fr;gap:10px}
+@media(max-width:420px){.phone-row{grid-template-columns:120px 1fr}}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.done-card{text-align:center}
+.done-card .big{font-family:'Cormorant Garamond',serif;font-size:2rem;color:var(--navy);margin-bottom:8px}
+</style>
+</head><body>
+<div id="hk-header"></div>
+<main>
+<section class="page-hero"><div class="W">
+  <div class="ey">Selling to AirMilesHK</div>
+  <h1>Selling <em>agreement</em></h1>
+  <p class="hs">Please read the key terms, fill in the details we agreed on WhatsApp, and sign by typing your full name. It takes about two minutes.</p>
+</div></section>
+<section class="sec"><div class="W" style="max-width:720px">
+  <div id="msg"></div>
+  <div id="agree-wrap">
+  <div class="card terms-card mb">
+    <h3>Key selling terms</h3>
+    <ol>
+      <li><strong>Account holder only.</strong> We buy directly from the account holder, not through agents or anyone acting for someone else.</li>
+      <li><strong>Identity check.</strong> You provide a valid passport or government photo ID. The name on it must match the name on the loyalty account exactly.</li>
+      <li><strong>Payment in your name.</strong> We pay only to a bank account or PayPal in the same name as your ID and loyalty account, never to third parties. We do not pay sellers in USDT.</li>
+      <li><strong>Six-month term.</strong> We use your account for six months from the date of the agreement. The account stays yours, you keep its status and everything you earn, and we redeem only the quantity we paid for.</li>
+      <li><strong>Account access.</strong> How we log in is agreed with you first. We never change your contact details without telling you.</li>
+      <li><strong>Bookings within the term.</strong> Every booking we make is for travel completed within the six months. At the end, access ends and you should change your password.</li>
+      <li><strong>Programme risk.</strong> Most programmes prohibit selling miles, points or accounts and may suspend or close the account, including miles you earned yourself. We reduce this risk but cannot remove it.</li>
+      <li><strong>If the account is closed.</strong> If we have not yet redeemed what we paid for, you return the payment for the unredeemed part (pro rata). If we have already redeemed it, neither side owes anything. Losses to your own balance or status are not compensated.</li>
+      <li><strong>Your documents.</strong> Your ID is used only to verify you and to pay you, stored securely, and deleted 12 months after the agreement ends.</li>
+    </ol>
+    <p style="margin:14px 0 0"><a class="lnk" href="https://airmileshk.com/selling-to-us" target="_blank" rel="noopener">Read the full selling terms →</a></p>
+    <div class="ver" id="terms-ver">VERSION 1.0 — EFFECTIVE 1 AUGUST 2026</div>
+  </div>
+
+  <form id="af" class="form-card" novalidate>
+    <h3>Your details</h3>
+    <div class="f-field"><label class="f-label" for="a-name">Full name exactly as on your passport *</label><input class="f-input" id="a-name" autocomplete="name" maxlength="120" required></div>
+    <div class="f-field"><label class="f-label" for="a-num">WhatsApp / phone number *</label>
+      <div class="phone-row">
+        <select class="f-select" id="a-cc" aria-label="Country code"></select>
+        <input class="f-input" id="a-num" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="9123 4567" required maxlength="25">
+      </div>
+      <div class="f-hint">The number you chat with us on. Choose "Other" to type the full number with its country code.</div></div>
+    <div class="f-field"><label class="f-label" for="a-email">Email (optional)</label><input class="f-input" id="a-email" type="email" autocomplete="email" maxlength="200"><div class="f-hint">We email you a copy of this agreement.</div></div>
+
+    <h3 class="mt">What we agreed</h3>
+    <div class="f-field"><label class="f-label" for="a-prog">Programme *</label><input class="f-input" id="a-prog" list="prog-list" maxlength="80" placeholder="e.g. Emirates Skywards" required><datalist id="prog-list"></datalist></div>
+    <div class="f-field"><label class="f-label" for="a-acct">Account / membership number *</label><input class="f-input" id="a-acct" maxlength="60" autocomplete="off" required></div>
+    <div class="f-row">
+      <div class="f-field"><label class="f-label" for="a-qty">Quantity agreed (miles / points) *</label><input class="f-input" id="a-qty" inputmode="numeric" placeholder="e.g. 200,000" required></div>
+      <div class="f-field"><label class="f-label" for="a-price">Price agreed *</label><input class="f-input" id="a-price" maxlength="60" placeholder="e.g. US$2,400" required></div>
+    </div>
+
+    <h3 class="mt">Your ID</h3>
+    <div class="f-field"><label class="f-label" for="a-id1">Photo of your passport or ID card *</label><input class="f-input" id="a-id1" type="file" accept="image/*,application/pdf" required>
+      <div class="f-hint">The page with your photo and name. It must match the name on your loyalty account. JPG, PNG or PDF, up to 10 MB.</div></div>
+    <div class="f-field"><label class="f-label" for="a-id2">Back of ID card (optional)</label><input class="f-input" id="a-id2" type="file" accept="image/*,application/pdf"></div>
+    <p class="f-hint" style="margin-top:-4px">Stored privately, seen only by AirMilesHK, and deleted 12 months after the agreement ends.</p>
+
+    <h3 class="mt">Sign</h3>
+    <div class="f-field"><label class="f-label" for="a-sig">Type your full name again as your signature *</label><input class="f-input sig-input" id="a-sig" maxlength="120" autocomplete="off" required></div>
+    <label class="f-check"><input type="checkbox" id="a-ok"><span><span class="t">I have read and accept the selling terms</span>
+      <span class="d" style="display:block">I confirm the miles or points are legitimately mine, and that my ID, loyalty account and payment account names all match.</span></span></label>
+    <div class="hp" aria-hidden="true"><label>Website <input id="a-website" tabindex="-1" autocomplete="off"></label></div>
+    <div id="a-err"></div>
+    <button class="btn block mt" type="submit" id="a-send">Sign agreement →</button>
+    <p class="f-hint" style="text-align:center;margin-top:10px">We record the date, time and your IP address with your signature.</p>
+  </form>
+  </div>
+</div></section>
+</main>
+<div id="hk-footer"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/assets/js/config.js"></script><script src="/assets/js/programmes.js"></script><script src="/assets/js/api.js"></script><script src="/assets/js/app.js"></script>
+<script src="/assets/js/page-agree.js"></script>
+</body></html>
