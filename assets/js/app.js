@@ -40,12 +40,12 @@
     kindLabel: { purchase: 'Buy miles/points', whole_account: 'Whole account', booking: 'Ticket / stay request' },
     statusChip: function (s) {
       var m = { open: ['navy', 'Negotiating'], accepted: ['gold', 'Agreed'], declined: ['red', 'Declined'], withdrawn: ['grey', 'Withdrawn'], completed: ['green', 'Completed'], cancelled: ['grey', 'Cancelled'],
-                active: ['green', 'Active'], paused: ['grey', 'Paused'], removed: ['red', 'Removed'] };
+                active: ['green', 'Active'], pending: ['gold', 'Awaiting approval'], paused: ['grey', 'Paused'], removed: ['red', 'Removed'] };
       var x = m[s] || ['grey', s]; return '<span class="chip ' + x[0] + '">' + U.esc(x[1]) + '</span>';
     },
     optionChips: function (l) {
       // House listings (offered by AirMilesHK) show the badge only: programme + balance, nothing about the customer.
-      if (l.managed) return '<div class="chips"><span class="chip gold">Offered by AirMilesHK</span></div>';
+      if (l.managed) return '<div class="chips"><span class="chip gold">Private seller · via AirMilesHK</span></div>';
       var c = [];
       if (l.sell_whole) c.push('<span class="chip navy">Whole account</span>');
       if (l.sell_partial) c.push('<span class="chip navy">Partial' + (l.min_per_deal ? ' · min ' + U.short(l.min_per_deal) : '') + '</span>');
@@ -72,7 +72,7 @@
         '<div class="l-price"><div class="v">' + U.esc(p.v) + '</div><div class="k">' + U.esc(p.k) + '</div></div></div>' +
         '<div class="l-bal">' + U.num(l.balance) + '<small>' + (l.programme_type === 'hotel' ? 'points' : 'miles') + (l.managed ? ' available' : '') + '</small></div>' +
         U.optionChips(l) +
-        '<div class="l-foot"><span>' + (l.managed ? 'Offered by AirMilesHK' : l.seller ? 'by ' + U.esc(l.seller.display_name) : '') + (mine ? ' · <strong>your listing</strong>' : '') + '</span><span>' + U.ago(l.created_at) + '</span></div>' +
+        '<div class="l-foot"><span>' + (l.managed ? 'Private seller · via AirMilesHK' : l.seller ? 'by ' + U.esc(l.seller.display_name) : '') + (mine ? ' · <strong>your listing</strong>' : '') + '</span><span>' + U.ago(l.created_at) + '</span></div>' +
       '</a>';
     },
     programmeOptions: function (selected) {

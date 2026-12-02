@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Share list | AirMilesHK Marketplace</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/market.css">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<style>
+.sl-controls{display:grid;gap:14px}
+.sl-controls .sl-row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.sl-controls .sl-ck{display:flex;gap:8px;align-items:center;font-size:.9rem;cursor:pointer}
+.sheet{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 6px 30px rgba(11,31,69,.12);max-width:760px;margin:0 auto}
+.sheet-head{background:var(--navy,#0B1F45);color:#fff;padding:28px 30px 24px;text-align:center}
+.sheet-head img{width:190px;height:auto;display:block;margin:0 auto 14px}
+.sheet-head h2{font-family:'Cormorant Garamond',serif;font-weight:600;color:var(--gold,#C49A3C);font-size:2rem;margin:0;line-height:1.1}
+.sheet-head .dt{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;opacity:.75;margin-top:8px}
+.sheet-sec{padding:6px 30px 4px}
+.sheet-sec h3{font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold,#C49A3C);margin:20px 0 6px;border-bottom:1px solid #eee;padding-bottom:6px}
+.sheet-row{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid #f1f1f1}
+.sheet-row:last-child{border-bottom:0}
+.sheet-row .p{font-weight:600;color:var(--navy,#0B1F45)}
+.sheet-row .o{font-size:.8rem;color:#6b7280;margin-top:2px}
+.sheet-row .r{text-align:right;white-space:nowrap}
+.sheet-row .b{font-weight:600;color:var(--navy,#0B1F45)}
+.sheet-row .pr{font-size:.8rem;color:#6b7280;margin-top:2px}
+.sheet-row .ref{font-family:'JetBrains Mono',monospace;font-size:.7rem;color:#9ca3af}
+.sheet-foot{background:var(--navy,#0B1F45);color:#fff;text-align:center;padding:20px 24px;margin-top:18px;font-size:.9rem}
+.sheet-foot strong{color:var(--gold,#C49A3C)}
+.sheet-foot .u{opacity:.75;font-size:.8rem;margin-top:4px}
+.sheet-empty{padding:40px 30px;text-align:center;color:#6b7280}
+@media print{
+  #hk-header,#hk-footer,.page-hero,.no-print,.demo-bar,.wa-float,.hk-wa{display:none!important}
+  body{background:#fff}.sec{padding:0!important}.sheet{box-shadow:none;max-width:none;border-radius:0}
+  .sheet-head,.sheet-foot{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head><body>
+<div id="hk-header"></div>
+<main>
+<section class="page-hero no-print"><div class="W">
+  <div class="ey">Admin</div>
+  <h1>Share the <em>list</em></h1>
+  <p class="hs">A branded list of everything for sale right now, to send to brokers and customers. Seller names and contact details are never included.</p>
+</div></section>
+<section class="sec"><div class="W">
+  <div class="form-card mb no-print sl-controls" style="max-width:760px;margin-left:auto;margin-right:auto">
+    <div class="f-field" style="margin:0"><label class="f-label" for="sl-title">Title</label><input class="f-input" id="sl-title" maxlength="60" value="Miles & Points Available"></div>
+    <div class="sl-row">
+      <label class="sl-ck"><input type="checkbox" data-type="airline" checked> Airline miles</label>
+      <label class="sl-ck"><input type="checkbox" data-type="hotel" checked> Hotel points</label>
+      <label class="sl-ck"><input type="checkbox" data-type="bank" checked> Card points &amp; other</label>
+    </div>
+    <div class="sl-row">
+      <label class="sl-ck"><input type="checkbox" id="sl-whole"> Whole accounts only</label>
+      <label class="sl-ck"><input type="checkbox" id="sl-prices"> Show asking prices</label>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button" id="sl-png">Download image</button>
+      <button class="btn wa" type="button" id="sl-copy">Copy WhatsApp text</button>
+      <button class="btn ol" type="button" id="sl-print">Print / save PDF</button>
+    </div>
+    <div class="f-hint" id="sl-count"></div>
+  </div>
+  <div class="sheet" id="sheet"></div>
+</div></section>
+</main>
+<div id="hk-footer"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/assets/js/config.js"></script><script src="/assets/js/programmes.js"></script><script src="/assets/js/api.js"></script><script src="/assets/js/app.js"></script>
+<script src="/assets/js/page-share-list.js"></script>
+</body></html>

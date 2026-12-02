@@ -11,7 +11,7 @@
   var mine = ctx.user && ctx.user.id === l.seller_id;
   document.title = l.programme + ' — ' + U.short(l.balance) + ' ' + unit + ' | AirMilesHK Marketplace';
   // SEO: description, canonical clean URL, keep inactive listings out of Google.
-  var desc = U.num(l.balance) + ' ' + l.programme + ' ' + unit + (l.managed ? ' available from AirMilesHK on the AirMilesHK Marketplace. ' : ' listed by a member on the AirMilesHK Marketplace. ') +
+  var desc = U.num(l.balance) + ' ' + l.programme + ' ' + unit + (l.managed ? ' from a private seller, offered via the AirMilesHK Marketplace. ' : ' listed by a member on the AirMilesHK Marketplace. ') +
     (l.managed ? 'Price on request — make an offer. ' : l.price_mode !== 'fixed' ? 'Open to offers. ' : l.price_cpp ? 'Asking ' + U.cpp(l.price_cpp) + ' per ' + unit.replace(/s$/, '') + '. ' : 'Asking ' + U.usd(l.whole_price_usd) + ' for the whole account. ') +
     'Make an offer safely, with AirMilesHK holding payment until delivery.';
   function meta(attr, key, val) { var m = document.querySelector('meta[' + attr + '="' + key + '"]'); if (!m) { m = document.createElement('meta'); m.setAttribute(attr, key); document.head.appendChild(m); } m.setAttribute('content', val); }
@@ -21,7 +21,7 @@
   var purl = U.programmeUrl(l.programme);
   U.$('#l-type').innerHTML = purl ? '<a href="' + purl + '" style="color:inherit;text-decoration:none">' + U.esc(l.programme) + ' listings</a>' : U.esc(U.typeLabel[l.programme_type] || 'Listing');
   U.$('#l-title').innerHTML = U.esc(l.programme);
-  U.$('#l-sub').textContent = (l.managed ? 'Offered by AirMilesHK' : 'Listed by ' + (l.seller ? l.seller.display_name : 'a member')) + ' · ' + U.ago(l.created_at) + (l.status !== 'active' ? ' · ' + l.status.toUpperCase() : '');
+  U.$('#l-sub').textContent = (l.managed ? 'Private seller · via AirMilesHK' : 'Listed by ' + (l.seller ? l.seller.display_name : 'a member')) + ' · ' + U.ago(l.created_at) + (l.status !== 'active' ? ' · ' + (l.status === 'pending' ? 'AWAITING APPROVAL' : l.status.toUpperCase()) : '');
   U.$('#l-bal').innerHTML = U.num(l.balance) + '<small>' + unit + (l.managed ? ' available' : '') + '</small>';
   var p = U.priceLine(l); U.$('#l-price').textContent = p.v; U.$('#l-price-k').textContent = p.k;
   U.$('#l-chips').innerHTML = U.optionChips(l);
@@ -31,12 +31,36 @@
     [l.programme_type === 'hotel' ? 'Books stays for you' : 'Issues tickets for you', l.offers_booking ? 'Yes' : 'No'],
     ['Asking price', l.price_mode !== 'fixed' ? 'Open to offers' : l.price_cpp ? U.cpp(l.price_cpp) + ' per ' + unit.replace(/s$/, '') + ' (' + U.usd(l.price_cpp * 10) + ' / 1,000)' : U.usd(l.whole_price_usd) + ' for the whole account']
   ];
-  if (l.managed) kv = [['Available', U.num(l.balance) + ' ' + unit], ['Price', 'Price on request / make an offer'], ['Offered by', 'AirMilesHK']];
+  if (l.managed) kv = [['Available', U.num(l.balance) + ' ' + unit], ['Price', 'Price on request / make an offer'], ['Seller', 'Private seller'], ['Handled by', 'AirMilesHK — payment held until delivery']];
   if (l.elite_status && !l.managed) kv.push(['Elite status', l.elite_status]);
   if (l.seller && !l.managed) kv.push(['Member since', U.date(l.seller.created_at)]);
   U.$('#l-kv').innerHTML = kv.map(function (r) { return '<dt>' + U.esc(r[0]) + '</dt><dd>' + U.esc(r[1]) + '</dd>'; }).join('');
   if (l.notes) U.$('#l-notes').textContent = l.notes; else U.$('#notes-card').style.display = 'none';
   U.$('#wrap').classList.remove('hide');
+
+  /* ── admin only: who is really behind this ad, and approval ── */
+  if (ctx.profile && ctx.profile.is_admin) {
+    try {
+      var who = await API.adminListingContact(l), q = who.quote, pr = who.profile || {};
+      var c = q && (l.managed || !pr.email) ? { name: q.name, phone: q.phone, email: q.email, ref: 'Q-' + String(q.id).replace(/-/g, '').slice(0, 6).toUpperCase() }
+                                             : { name: pr.full_name || pr.display_name, phone: pr.whatsapp, email: pr.email, ref: '' };
+      var digits = String(c.phone || '').replace(/\D/g, '');
+      var box = document.createElement('div'); box.className = 'card'; box.style.borderLeft = '4px solid var(--gold)';
+      box.innerHTML = '<h3>Seller contact <span class="chip gold">Admin only</span></h3><dl class="kv">' +
+        '<dt>Name</dt><dd>' + U.esc(c.name || '—') + '</dd>' +
+        '<dt>Phone</dt><dd>' + (c.phone ? (digits.length >= 7 ? '<a class="lnk" target="_blank" rel="noopener" href="https://wa.me/' + digits + '">' + U.esc(c.phone) + '</a>' : U.esc(c.phone)) : '—') + '</dd>' +
+        '<dt>Email</dt><dd>' + (c.email ? '<a class="lnk" href="mailto:' + U.esc(c.email) + '">' + U.esc(c.email) + '</a>' : '—') + '</dd>' +
+        (c.ref ? '<dt>Quote</dt><dd>' + c.ref + '</dd>' : '') + '</dl>' +
+        '<p class="f-hint" style="margin:8px 0 0">Buyers never see this box.</p>';
+      U.$('#notes-card').parentNode.insertBefore(box, U.$('#owner-card'));
+    } catch (e) { /* contact box is a convenience; never block the page */ }
+    if (l.status === 'pending') {
+      msg.innerHTML = '<div class="note mb"><strong>Awaiting your approval.</strong> Buyers can\'t see this ad yet. ' +
+        '<span class="actions" style="display:inline-flex;margin-left:8px"><button class="btn sm" id="ap-yes">Approve</button><button class="btn danger sm" id="ap-no">Reject</button></span></div>';
+      U.$('#ap-yes').onclick = async function () { try { await API.adminSetListingStatus(l.id, 'active'); location.reload(); } catch (e) { U.toast(e.message, true); } };
+      U.$('#ap-no').onclick = async function () { if (!confirm('Reject this ad? It will never be shown to buyers.')) return; try { await API.adminSetListingStatus(l.id, 'removed'); location.href = '/admin.html'; } catch (e) { U.toast(e.message, true); } };
+    }
+  }
   if (U.param('saved')) msg.innerHTML = '<div class="note green mb">Your listing is saved' + (l.status === 'active' ? ' and live.' : '.') + '</div>';
 
   /* ── owner view ── */
@@ -44,7 +68,7 @@
     U.$('#offer-box').style.display = 'none';
     U.$('#owner-card').style.display = '';
     var acts = '<a class="btn dk sm" href="sell.html?id=' + encodeURIComponent(l.id) + '">Edit</a>' +
-      (l.status === 'active' ? '<button class="btn ol sm" data-st="paused">Pause</button>' : '<button class="btn sm" data-st="active">Make active</button>') +
+      (l.status === 'active' ? '<button class="btn ol sm" data-st="paused">Pause</button>' : '<button class="btn sm" data-st="active">' + (l.status === 'pending' ? 'Approve' : 'Make active') + '</button>') +
       '<button class="btn danger sm" data-st="removed">Remove</button>';
     U.$('#owner-actions').innerHTML = acts;
     U.$$('#owner-actions [data-st]').forEach(function (b) {

@@ -16,10 +16,10 @@
   <p class="hs">All members, listings and deals. Agreed deals need you to arrange payment and delivery.</p>
 </div></section>
 <section class="sec"><div class="W">
-  <div class="actions mb"><button class="btn" type="button" id="new-ad-btn">+ Create ad</button></div>
+  <div class="actions mb"><button class="btn" type="button" id="new-ad-btn">+ Create ad</button><a class="btn ol" href="/share-list.html">Share list with brokers</a></div>
   <form id="ad-form" class="form-card mb hide" novalidate style="max-width:820px">
     <h3>Create an ad</h3>
-    <p style="font-size:.85rem">Goes live straight away as "Listed via AirMilesHK". Bids come to you. No account or emails needed.</p>
+    <p style="font-size:.85rem">Goes live straight away as "Private seller · via AirMilesHK". Bids come to you. No account or emails needed.</p>
     <div class="f-row">
       <div class="f-field"><label class="f-label" for="ad-prog">Programme</label><select class="f-select" id="ad-prog"></select></div>
       <div class="f-field"><label class="f-label" for="ad-bal">Balance</label><input class="f-input" id="ad-bal" inputmode="numeric" placeholder="e.g. 250k"></div>
@@ -53,7 +53,8 @@
   </form>
   <div class="stats" id="stats"></div>
   <div class="tabs" role="tablist" id="tabs">
-    <button role="tab" data-tab="deals" aria-selected="true">Deals <span class="count" id="c-deals"></span></button>
+    <button role="tab" data-tab="approve" aria-selected="true">To approve <span class="count" id="c-approve"></span></button>
+    <button role="tab" data-tab="deals" aria-selected="false">Deals <span class="count" id="c-deals"></span></button>
     <button role="tab" data-tab="activity" aria-selected="false">Activity · WhatsApp <span class="count" id="c-activity"></span></button>
     <button role="tab" data-tab="quotes" aria-selected="false">Quote requests <span class="count" id="c-quotes"></span></button>
     <button role="tab" data-tab="listings" aria-selected="false">Listings <span class="count" id="c-listings"></span></button>

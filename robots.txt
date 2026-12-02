@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /admin.html
+Disallow: /share-list.html
 Disallow: /account.html
 Disallow: /deal.html
 Disallow: /login.html

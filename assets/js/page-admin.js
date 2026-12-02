@@ -1,12 +1,13 @@
 (async function () {
   var ctx = await App.start({ page: 'admin', auth: 'admin' });
-  var d, tab = 'deals', rowsForCsv = [];
+  var d, tab = 'approve', rowsForCsv = [], firstLoadDone = false;
   var STATUS = {
+    approve: [['', 'All waiting'], ['airline', 'Airline miles'], ['hotel', 'Hotel points'], ['other', 'Card points & other']],
     deals: [['', 'All deals'], ['accepted', 'Agreed — needs action'], ['open', 'Negotiating'], ['completed', 'Completed'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['cancelled', 'Cancelled']],
-    listings: [['', 'All listings'], ['active', 'Active'], ['paused', 'Paused'], ['removed', 'Removed']],
+    listings: [['', 'All listings'], ['pending', 'Awaiting approval'], ['active', 'Active'], ['paused', 'Paused'], ['removed', 'Removed']],
     members: [['', 'All members'], ['seller', 'Sellers'], ['buyer', 'Buyers'], ['suspended', 'Suspended'], ['admin', 'Admins']],
     activity: [['todo', 'WhatsApp not sent yet'], ['', 'All activity'], ['sent', 'WhatsApp sent']],
-    quotes: [['', 'All requests'], ['new', 'New'], ['contacted', 'Contacted'], ['closed', 'Closed'], ['listed', 'Listed on marketplace'], ['unlisted', 'Not listed']]
+    quotes: [['', 'All requests'], ['pending', 'Ad awaiting approval'], ['new', 'New'], ['contacted', 'Contacted'], ['closed', 'Closed'], ['listed', 'Listed on marketplace'], ['unlisted', 'Not listed']]
   };
   var SITE = 'https://market.airmileshk.com';
   function waLink(phone, text) { var n = String(phone || '').replace(/\D/g, ''); return n.length >= 7 ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(text) : null; }
@@ -32,6 +33,23 @@
     return out;
   }
   function quoteRef(q) { return 'Q-' + String(q.id || '').replace(/-/g, '').slice(0, 6).toUpperCase(); }
+  // Who is really behind a listing: the quote's contact for AirMilesHK ads, the member's profile otherwise.
+  function contactOf(l) {
+    var q = l.quote_id ? d.qById[l.quote_id] : null, p = d.pById[l.seller_id] || {};
+    if (q && (l.managed || !p.email)) return { name: q.name || '', phone: q.phone || '', email: q.email || '', ref: quoteRef(q) };
+    return { name: p.full_name || p.display_name || '', phone: p.whatsapp || '', email: p.email || '', ref: '' };
+  }
+  function contactHtml(c) {
+    var n = String(c.phone || '').replace(/\D/g, '');
+    return '<strong>' + U.esc(c.name || '—') + '</strong>' + (c.ref ? ' <span class="muted" style="font-size:.72rem;font-family:JetBrains Mono,monospace">' + c.ref + '</span>' : '') +
+      (c.phone ? '<div>' + (n.length >= 7 ? '<a target="_blank" rel="noopener" href="https://wa.me/' + n + '">' + U.esc(c.phone) + '</a>' : U.esc(c.phone)) + '</div>' : '') +
+      (c.email ? '<div><a href="mailto:' + U.esc(c.email) + '">' + U.esc(c.email) + '</a></div>' : '') +
+      (!c.phone && !c.email ? '<div class="muted">No contact details</div>' : '');
+  }
+  function listRef(l) { return 'AM-' + String(l.id).replace(/-/g, '').slice(0, 4).toUpperCase(); }   // same ref as the share list
+  function approveBtns(l) {
+    return '<button class="btn sm" data-l="' + l.id + '" data-st="active">Approve</button><button class="btn danger sm" data-l="' + l.id + '" data-st="removed" data-reject="1">Reject</button>';
+  }
   function waSent(ev, role) { return d.waLog.some(function (w) { return w.event_id === ev.id && w.recipient === role; }); }
 
   async function load() {
@@ -45,14 +63,17 @@
     d.waEvents = d.events.filter(function (e) { return ['offer', 'counter', 'accept', 'decline'].indexOf(e.action) >= 0; });
     var waTodo = d.waEvents.filter(function (e) { return waTargets(e).some(function (t) { return !waSent(e, t.role); }); }).length;
     var newQuotes = d.quotes.filter(function (q) { return q.status === 'new'; }).length;
+    var pending = d.listings.filter(function (l) { return l.status === 'pending'; }).length;
     U.$('#c-activity').textContent = waTodo || d.waEvents.length; U.$('#c-activity').classList.toggle('hot', waTodo > 0);
-    U.$('#c-quotes').textContent = newQuotes || d.quotes.length; U.$('#c-quotes').classList.toggle('hot', newQuotes > 0);
+    U.$('#c-quotes').textContent = pending || newQuotes || d.quotes.length; U.$('#c-quotes').classList.toggle('hot', pending + newQuotes > 0);
     var agreed = d.offers.filter(function (o) { return o.status === 'accepted'; }).length;
     var done = d.offers.filter(function (o) { return o.status === 'completed'; });
     U.$('#stats').innerHTML = [
-      [d.profiles.length, 'Members'], [d.listings.filter(function (l) { return l.status === 'active'; }).length, 'Active listings'],
+      [pending, 'Ads awaiting approval'], [d.profiles.length, 'Members'], [d.listings.filter(function (l) { return l.status === 'active'; }).length, 'Active listings'],
       [agreed, 'Agreed — need action'], [U.usd(done.reduce(function (s, o) { return s + Number(o.total_usd || 0); }, 0)), 'Completed volume']
     ].map(function (s) { return '<div class="stat"><div class="v">' + s[0] + '</div><div class="k">' + s[1] + '</div></div>'; }).join('');
+    U.$('#c-approve').textContent = pending; U.$('#c-approve').classList.toggle('hot', pending > 0);
+    if (!firstLoadDone) { firstLoadDone = true; if (!pending && tab === 'approve') { setTab('deals'); } }
     U.$('#c-deals').textContent = d.offers.length; U.$('#c-listings').textContent = d.listings.length; U.$('#c-members').textContent = d.profiles.length;
     U.$('#c-deals').classList.toggle('hot', agreed > 0);
     render();
@@ -71,7 +92,26 @@
     var q = U.$('#search').value.trim().toLowerCase(), st = U.$('#status-filter').value, head, body, rows;
     function hit() { return !q || Array.prototype.join.call(arguments, ' ').toLowerCase().indexOf(q) >= 0; }
 
-    if (tab === 'deals') {
+    if (tab === 'approve') {
+      rows = d.listings.filter(function (l) {
+        if (l.status !== 'pending') return false;
+        var g = l.programme_type === 'airline' || l.programme_type === 'hotel' ? l.programme_type : 'other';
+        var c = contactOf(l); return (!st || g === st) && hit(l.programme, c.name, c.phone, c.email, c.ref);
+      }).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
+      head = ['Received', 'Programme', 'Balance', 'What the seller asked', 'Seller contact (private)', rows.length > 1 ? '<button class="btn sm" type="button" id="approve-all">Approve all ' + rows.length + '</button>' : ''];
+      body = rows.map(function (l) {
+        var q = l.quote_id ? d.qById[l.quote_id] : null, unit = l.programme_type === 'hotel' ? 'points' : 'miles';
+        var asked = !q ? '—' : [q.price_mode === 'fixed' ? (q.price_cpp ? U.cpp(q.price_cpp) + ' per ' + unit.replace(/s$/, '') : q.whole_price_usd ? U.usd(q.whole_price_usd) + ' whole' : 'Fixed price') : 'Open to offers',
+          [q.sell_partial ? 'Partial' + (q.min_per_deal ? ' (min ' + U.short(q.min_per_deal) + ')' : '') : '', q.sell_whole ? 'Whole' : '', q.offers_booking ? 'Books' : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+        return '<tr><td>' + U.ago(l.created_at) + (q && q.source === 'mainsite' ? ' <span class="chip navy">airmileshk.com</span>' : '') + '</td>' +
+          '<td><a href="' + U.listingUrl(l.id) + '" target="_blank"><strong>' + U.esc(l.programme) + '</strong></a></td><td>' + U.num(l.balance) + ' ' + unit + '</td>' +
+          '<td style="font-size:.82rem">' + U.esc(asked) + (q && q.notes ? '<div class="muted">' + U.esc(q.notes) + '</div>' : '') + '</td>' +
+          '<td style="font-size:.82rem">' + contactHtml(contactOf(l)) + '</td><td><div class="actions" style="flex-wrap:nowrap">' + approveBtns(l) + '</div></td></tr>';
+      });
+      rowsForCsv = [['id', 'received', 'programme', 'balance', 'contact_name', 'contact_phone', 'contact_email', 'quote_ref']].concat(rows.map(function (l) {
+        var c = contactOf(l); return [l.id, l.created_at, l.programme, l.balance, c.name, c.phone, c.email, c.ref];
+      }));
+    } else if (tab === 'deals') {
       rows = d.offers.filter(function (o) { var l = d.lById[o.listing_id] || {}; return (!st || o.status === st) && hit(l.programme, name(o.buyer_id), name(o.seller_id), o.id); });
       head = ['Updated', 'Programme', 'Type', 'Buyer', 'Seller', 'Qty', 'Total', 'Status', ''];
       body = rows.map(function (o) {
@@ -110,11 +150,12 @@
       }));
     } else if (tab === 'quotes') {
       rows = d.quotes.filter(function (q) {
+        if (st === 'pending' && !(q.listing_id && (d.lById[q.listing_id] || {}).status === 'pending')) return false;
         if (st === 'listed' && !q.listing_id) return false; if (st === 'unlisted' && q.listing_id) return false;
         if (['new', 'contacted', 'closed'].indexOf(st) >= 0 && q.status !== st) return false;
         return hit(q.name, q.phone, q.email, q.programme, quoteRef(q));
       });
-      var attachLabel = { new_member: 'New member', existing_member: 'Existing member (added paused)', managed: 'Offered by AirMilesHK', converted: 'Switched to member' };
+      var attachLabel = { new_member: 'New member', existing_member: 'Existing member (added paused)', managed: 'Private seller (anonymous)', converted: 'Switched to member' };
       head = ['Received', 'Seller', 'Phone', 'Email', 'Programme', 'Balance', 'Price asked', 'Listing type', 'Marketplace ad', 'Status', ''];
       body = rows.map(function (q) {
         var l = q.listing_id ? d.lById[q.listing_id] : null, unit = q.programme_type === 'hotel' ? 'points' : 'miles';
@@ -122,10 +163,10 @@
         var price = q.price_mode === 'fixed' ? (q.price_cpp ? U.cpp(q.price_cpp) + '/pt' : q.whole_price_usd ? U.usd(q.whole_price_usd) + ' whole' : 'Fixed') : 'Open to offers';
         var ad = !l ? '<span class="muted">Not listed</span>' :
           '<a href="' + U.listingUrl(l.id) + '">' + U.esc(attachLabel[q.attach] || 'Listed') + '</a> ' + U.statusChip(l.status) +
-          '<div class="actions" style="margin-top:6px">' + (l.status === 'active' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="paused">Pause</button>' : l.status === 'paused' ? '<button class="btn sm" data-l="' + l.id + '" data-st="active">Make live</button>' : '') +
-          (l.status !== 'removed' ? '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed">Remove</button>' : '') +
+          '<div class="actions" style="margin-top:6px">' + (l.status === 'pending' ? approveBtns(l) : l.status === 'active' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="paused">Pause</button>' : l.status === 'paused' ? '<button class="btn sm" data-l="' + l.id + '" data-st="active">Make live</button>' : '') +
+          (l.status !== 'removed' && l.status !== 'pending' ? '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed">Remove</button>' : '') +
           (l.managed && l.status !== 'removed' ? '<button class="btn ol sm" data-convert="' + q.id + '" title="Move this ad to the customer\'s own member account">Switch to member</button>' : '') + '</div>';
-        var ltype = !l ? '—' : l.managed ? '<span class="chip gold">AirMilesHK</span>' : '<span class="chip navy">Member</span>';
+        var ltype = !l ? '—' : l.managed ? '<span class="chip gold">Customer (anonymous)</span>' : '<span class="chip navy">Member</span>';
         var stSel = '<select class="f-select" style="padding:6px 30px 6px 10px;font-size:.8rem;min-width:120px" data-q="' + q.id + '">' +
           ['new', 'contacted', 'closed'].map(function (s) { return '<option' + (q.status === s ? ' selected' : '') + ' value="' + s + '">' + s[0].toUpperCase() + s.slice(1) + '</option>'; }).join('') + '</select>';
         return '<tr><td>' + U.ago(q.created_at) + (q.source === 'admin' ? ' <span class="chip gold">Added by you</span>' : q.source === 'mainsite' ? ' <span class="chip navy">airmileshk.com</span>' : '') + '<div class="muted" style="font-size:.72rem;font-family:JetBrains Mono,monospace">' + quoteRef(q) + '</div></td><td><strong>' + U.esc(q.name || '—') + '</strong></td><td>' + (q.phone ? U.esc(q.phone) : '<button class="btn ol sm" data-qphone="' + q.id + '">Add phone</button>') + '</td><td>' + U.esc(q.email || '—') + '</td>' +
@@ -136,17 +177,17 @@
         return [q.id, q.created_at, q.name, q.phone, q.email, q.programme, q.balance, q.price_mode, q.price_cpp, q.whole_price_usd, q.sell_partial, q.min_per_deal, q.sell_whole, q.offers_booking, q.wants_listing, q.listing_id, q.attach, q.status];
       }));
     } else if (tab === 'listings') {
-      rows = d.listings.filter(function (l) { return (!st || l.status === st) && hit(l.programme, name(l.seller_id), l.notes); });
-      head = ['Listed', 'Programme', 'Balance', 'Options', 'Price', 'Seller', 'Status', ''];
+      rows = d.listings.filter(function (l) { var c = contactOf(l); return (!st || l.status === st) && hit(l.programme, name(l.seller_id), l.notes, c.name, c.phone, c.email, c.ref, listRef(l)); });
+      head = ['Listed', 'Programme', 'Balance', 'Options', 'Price', 'Shown as', 'Seller contact (private)', 'Status', ''];
       body = rows.map(function (l) {
         var opts = [l.sell_partial ? 'Partial' + (l.min_per_deal ? ' (min ' + U.short(l.min_per_deal) + ')' : '') : '', l.sell_whole ? 'Whole' : '', l.offers_booking ? 'Books' : ''].filter(Boolean).join(', ');
-        return '<tr><td>' + U.date(l.created_at) + '</td><td><a href="' + U.listingUrl(l.id) + '"><strong>' + U.esc(l.programme) + '</strong></a></td><td>' + U.num(l.balance) + '</td>' +
-          '<td>' + U.esc(opts) + '</td><td>' + U.esc(U.priceLine(l).v) + '</td><td>' + U.esc(name(l.seller_id)) + '</td><td>' + U.statusChip(l.status) + '</td>' +
-          '<td>' + (l.status === 'removed' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="active">Restore</button>' : '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed">Remove</button>') + '</td></tr>';
+        return '<tr><td>' + U.date(l.created_at) + '<div class="muted" style="font-size:.72rem;font-family:JetBrains Mono,monospace">' + listRef(l) + '</div></td><td><a href="' + U.listingUrl(l.id) + '"><strong>' + U.esc(l.programme) + '</strong></a></td><td>' + U.num(l.balance) + '</td>' +
+          '<td>' + U.esc(opts) + '</td><td>' + U.esc(U.priceLine(l).v) + '</td><td>' + (l.managed ? '<span class="chip gold">Customer (anonymous)</span>' : U.esc(name(l.seller_id))) + '</td><td style="font-size:.82rem">' + contactHtml(contactOf(l)) + '</td><td>' + U.statusChip(l.status) + '</td>' +
+          '<td>' + (l.status === 'pending' ? '<div class="actions">' + approveBtns(l) + '</div>' : l.status === 'removed' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="active">Restore</button>' : '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed">Remove</button>') + '</td></tr>';
       });
-      rowsForCsv = [['id', 'created', 'programme', 'type', 'balance', 'partial', 'min_per_deal', 'whole', 'booking', 'price_mode', 'price_cpp', 'whole_price_usd', 'seller', 'seller_email', 'status']].concat(rows.map(function (l) {
-        var s = d.pById[l.seller_id] || {};
-        return [l.id, l.created_at, l.programme, l.programme_type, l.balance, l.sell_partial, l.min_per_deal, l.sell_whole, l.offers_booking, l.price_mode, l.price_cpp, l.whole_price_usd, s.display_name, s.email, l.status];
+      rowsForCsv = [['id', 'created', 'programme', 'type', 'balance', 'partial', 'min_per_deal', 'whole', 'booking', 'price_mode', 'price_cpp', 'whole_price_usd', 'shown_as', 'contact_name', 'contact_phone', 'contact_email', 'quote_ref', 'status']].concat(rows.map(function (l) {
+        var s = d.pById[l.seller_id] || {}, c = contactOf(l);
+        return [l.id, l.created_at, l.programme, l.programme_type, l.balance, l.sell_partial, l.min_per_deal, l.sell_whole, l.offers_booking, l.price_mode, l.price_cpp, l.whole_price_usd, l.managed ? 'Private seller' : s.display_name, c.name, c.phone, c.email, c.ref, l.status];
       }));
     } else {
       rows = d.profiles.filter(function (p) {
@@ -171,10 +212,19 @@
     U.$('#tbl thead').innerHTML = '<tr>' + head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>';
     U.$('#tbl tbody').innerHTML = body.length ? body.join('') : '<tr><td colspan="' + head.length + '" class="muted" style="text-align:center;padding:28px">Nothing here.</td></tr>';
 
+    var all = U.$('#approve-all');
+    if (all) all.onclick = async function () {
+      var ids = rows.map(function (l) { return l.id; }), done = 0;
+      if (!confirm('Approve all ' + ids.length + ' ads shown? They go live for buyers straight away.')) return;
+      U.btnBusy(all, true, 'Approving…');
+      for (var i = 0; i < ids.length; i++) { try { await API.adminSetListingStatus(ids[i], 'active'); done++; } catch (e) { U.toast(e.message, true); break; } }
+      U.toast('Approved ' + done + ' ad' + (done === 1 ? '' : 's')); load();
+    };
     U.$$('#tbl [data-l]').forEach(function (b) {
       b.onclick = async function () {
-        if (b.dataset.st === 'removed' && !confirm('Remove this listing from the marketplace?')) return;
-        try { await API.adminSetListingStatus(b.dataset.l, b.dataset.st); U.toast('Listing updated'); load(); } catch (e) { U.toast(e.message, true); }
+        if (b.dataset.st === 'removed' && !confirm(b.dataset.reject ? 'Reject this ad? It will never be shown to buyers.' : 'Remove this listing from the marketplace?')) return;
+        var wasPending = (d.lById[b.dataset.l] || {}).status === 'pending';
+        try { await API.adminSetListingStatus(b.dataset.l, b.dataset.st); U.toast(b.dataset.reject ? 'Ad rejected' : wasPending ? 'Approved — the ad is live' : 'Listing updated'); load(); } catch (e) { U.toast(e.message, true); }
       };
     });
     U.$$('#tbl a[data-ev]').forEach(function (a) {
@@ -278,6 +328,6 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = 'airmileshk-market-' + tab + '-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
   };
-  setTab('deals');
+  setTab('approve');
   load();
 })();

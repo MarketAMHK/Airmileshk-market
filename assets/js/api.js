@@ -126,6 +126,13 @@
       async adminUpdateQuoteContact(id, name, phone) { chk(await sb.rpc('admin_update_quote_contact', { p_quote: id, p_name: name, p_phone: phone })); },
       async adminSetQuoteEmail(id, email) { chk(await sb.rpc('admin_set_quote_email', { p_quote: id, p_email: email })); },
       async adminConvertHouseListing(id) { chk(await sb.rpc('admin_convert_house_listing', { p_quote: id })); },
+      async adminListingContact(l) {
+        var res = await Promise.all([
+          l.quote_id ? sb.from('quote_requests').select('id,name,phone,email,source').eq('id', l.quote_id).maybeSingle() : Promise.resolve({ data: null }),
+          sb.from('profiles').select('full_name,display_name,email,whatsapp').eq('id', l.seller_id).maybeSingle()
+        ]);
+        return { quote: chk(res[0]), profile: chk(res[1]) };
+      },
       async adminMarkWa(eventId, recipient) {
         var r = await sb.from('admin_wa_log').insert({ event_id: eventId, recipient: recipient });
         if (r.error && !/duplicate/i.test(r.error.message)) throw new Error(r.error.message);
@@ -339,7 +346,7 @@
           // Mirrors submit_sell_quote (005): ticked + account = member listing; otherwise a house listing.
           var m = wants && email && db.profiles.find(function (x) { return x.email === email; }), seller, status = 'active', attach;
           if (m) { seller = m.id; attach = (Date.now() - new Date(m.created_at)) < 15 * 6e4 ? 'new_member' : 'existing_member'; if (attach === 'existing_member') status = 'paused'; }
-          else { attach = 'managed'; seller = (db.profiles.find(function (x) { return x.is_admin; }) || {}).id; if (!seller) fail('The marketplace is not ready yet.'); }
+          else { attach = 'managed'; status = 'pending'; seller = (db.profiles.find(function (x) { return x.is_admin; }) || {}).id; if (!seller) fail('The marketplace is not ready yet.'); }
           var l = { id: uuid(), seller_id: seller, programme: p.programme, programme_type: p.programme_type || 'other', balance: p.balance, sell_whole: !!p.sell_whole, sell_partial: !!p.sell_partial, min_per_deal: p.sell_partial ? p.min_per_deal || null : null, offers_booking: !!p.offers_booking, price_mode: p.price_mode || 'offers', price_cpp: p.price_mode === 'fixed' ? p.price_cpp : null, whole_price_usd: p.price_mode === 'fixed' ? p.whole_price_usd : null, elite_status: '', notes: '', status: status, managed: attach === 'managed', quote_id: q.id, created_at: now(), updated_at: now() };
           if (!m) Object.assign(l, { sell_whole: false, sell_partial: true, min_per_deal: null, offers_booking: false, price_mode: 'offers', price_cpp: null, whole_price_usd: null });
           db.listings.push(l); q.listing_id = l.id; q.member_id = m ? m.id : null; q.attach = attach;
@@ -370,6 +377,10 @@
         var m = q.member_id ? db.profiles.find(function (x) { return x.id === q.member_id; }) : q.email && db.profiles.find(function (x) { return x.email === q.email; });
         if (!m) fail('The customer has no marketplace account yet. Add their email first.');
         l.seller_id = m.id; l.managed = false; q.member_id = m.id; q.attach = 'converted'; q.wants_listing = true; save(db);
+      },
+      async adminListingContact(l) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        return clone({ quote: l.quote_id ? db.quotes.find(function (x) { return x.id === l.quote_id; }) || null : null, profile: db.profiles.find(function (x) { return x.id === l.seller_id; }) || null });
       },
       async adminUpdateQuoteContact(id, name, phone) {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
