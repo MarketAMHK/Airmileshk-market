@@ -53,7 +53,22 @@
       if (l.elite_status) c.push('<span class="chip">' + U.esc(l.elite_status) + '</span>');
       return '<div class="chips">' + c.join('') + '</div>';
     },
+    // Under offer / Sold
+    saleBadge: function (l) {
+      return l.sale_state === 'sold' ? '<span class="chip red">Sold</span>' : l.sale_state === 'under_offer' ? '<span class="chip gold">Under offer</span>' : '';
+    },
+    saleMatch: function (l, v) { var s = l.sale_state || 'available'; return !v || v === 'all' || s === v; },
+    // Filter buttons: All · Available · Under offer · Sold (with counts).
+    saleSeg: function (rows, current) {
+      var n = { all: rows.length, available: 0, under_offer: 0, sold: 0 };
+      rows.forEach(function (l) { n[l.sale_state || 'available']++; });
+      return '<div class="seg sale-seg" role="radiogroup" aria-label="Show">' + [['all', 'All'], ['available', 'Available'], ['under_offer', 'Under offer'], ['sold', 'Sold']].map(function (o) {
+        return '<label><input type="radio" name="sale" value="' + o[0] + '"' + (current === o[0] ? ' checked' : '') + '><span>' + o[1] + ' <small>' + n[o[0]] + '</small></span></label>';
+      }).join('') + '</div>';
+    },
+    saleSort: function (a, b) { var r = { available: 0, under_offer: 1, sold: 2 }; return (r[a.sale_state || 'available'] || 0) - (r[b.sale_state || 'available'] || 0); },
     priceLine: function (l) {
+      if (l.sale_state === 'sold') return { v: 'Sold', k: 'no longer available' };
       if (l.price_mode === 'fixed') {
         if (l.price_cpp) return { v: U.cpp(l.price_cpp), k: 'per mile/pt' };
         if (l.whole_price_usd) return { v: U.usd(l.whole_price_usd), k: 'whole account' };
@@ -67,12 +82,13 @@
     programmeUrl: function (name) { var s = (window.PROGRAMME_PAGES || {})[name]; return s ? '/' + s : null; },
     listingCard: function (l, user) {
       var p = U.priceLine(l), mine = user && user.id === l.seller_id;
-      return '<a class="l-card" href="' + U.listingUrl(l.id) + '">' +
+      return '<a class="l-card' + (l.sale_state === 'sold' ? ' sold' : '') + '" href="' + U.listingUrl(l.id) + '">' +
+        (l.sale_state && l.sale_state !== 'available' ? '<div class="chips" style="margin-bottom:-4px">' + U.saleBadge(l) + '</div>' : '') +
         '<div class="l-head"><div><div class="l-prog">' + U.esc(l.programme) + '</div><div class="l-type">' + U.esc(U.typeLabel[l.programme_type] || '') + '</div></div>' +
         '<div class="l-price"><div class="v">' + U.esc(p.v) + '</div><div class="k">' + U.esc(p.k) + '</div></div></div>' +
         '<div class="l-bal">' + U.num(l.balance) + '<small>' + (l.programme_type === 'hotel' ? 'points' : 'miles') + (l.managed ? ' available' : '') + '</small></div>' +
         U.optionChips(l) +
-        '<div class="l-foot"><span>' + (l.managed ? 'Private seller · via AirMilesHK' : l.seller ? 'by ' + U.esc(l.seller.display_name) : '') + (mine ? ' · <strong>your listing</strong>' : '') + '</span><span>' + U.ago(l.created_at) + '</span></div>' +
+        '<div class="l-foot"><span>' + (l.managed ? 'Private seller · via AirMilesHK' : l.seller ? 'by ' + U.esc(l.seller.display_name) : '') + (mine ? ' · <strong>your listing</strong>' : '') + '</span><span>' + (l.confirmed_at ? '✓ confirmed ' + U.ago(l.confirmed_at) : U.ago(l.created_at)) + '</span></div>' +
       '</a>';
     },
     programmeOptions: function (selected) {
@@ -114,6 +130,7 @@
           '<li><a href="/"' + cur('browse') + '>Browse</a></li>' +
           '<li><a href="/sell.html"' + cur('sell') + '>List Your Miles</a></li>' +
           '<li><a href="/account.html"' + cur('account') + '>My Deals</a></li>' +
+          '<li><a href="/brokers"' + cur('brokers') + '>For Brokers</a></li>' +
           '<li><a href="/#how">How It Works</a></li>' +
           '<li class="hk-dd"><a href="' + M + '/">AirMilesHK.com <span class="hk-caret">▾</span></a><div class="hk-dd-menu">' +
             mainLinks.map(function (l) { return '<a href="' + l[0] + '">' + l[1] + '</a>'; }).join('') +
@@ -132,6 +149,7 @@
         '<a href="/">Browse listings</a>' +
         '<a href="/sell.html">List your miles</a>' +
         '<a href="/account.html">My deals &amp; account</a>' +
+        '<a href="/brokers">Alerts for brokers &amp; buyers</a>' +
         '<a href="/#how">How it works</a>' +
         '<a href="/admin.html" class="nav-admin hide">Admin</a>' +
         '<button class="hk-m-acc" type="button" aria-expanded="false">AirMilesHK.com <span class="hk-m-car">▾</span></button>' +
@@ -150,7 +168,7 @@
           '<p>The AirMilesHK members marketplace — miles and hotel points, bought and sold with AirMilesHK in the middle. Independent miles broker since 2010, registered in Hong Kong and the United States.</p></div>' +
         '<div><h4>Marketplace</h4><ul>' +
           '<li><a href="/">Browse listings</a></li><li><a href="/sell.html">List your miles</a></li>' +
-          '<li><a href="/sell-quote">Get a sell quote</a></li><li><a href="/account.html">My deals</a></li><li><a href="/#how">How it works</a></li>' +
+          '<li><a href="/sell-quote">Get a sell quote</a></li><li><a href="/account.html">My deals</a></li><li><a href="/brokers">Broker alerts</a></li><li><a href="/#how">How it works</a></li>' +
           '<li><a href="/terms.html">Marketplace rules</a></li></ul></div>' +
         '<div><h4>Airlines</h4><ul>' +
           '<li><a href="' + M + '/cathay-pacific-asia-miles">Cathay Pacific Asia Miles</a></li>' +

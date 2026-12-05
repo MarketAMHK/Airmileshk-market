@@ -4,6 +4,8 @@ Disallow: /admin.html
 Disallow: /share-list.html
 Disallow: /agree
 Disallow: /agreement.html
+Disallow: /check
+Disallow: /alerts
 Disallow: /account.html
 Disallow: /deal.html
 Disallow: /login.html

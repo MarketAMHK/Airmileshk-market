@@ -6,9 +6,12 @@
 
   function card(l) { return U.listingCard(l, ctx.user); }
 
+  var sale = U.param('show') || 'all';
+  var segBox = document.createElement('div'); segBox.className = 'mb'; segBox.id = 'sale-box';
+  el.res.parentNode.insertBefore(segBox, el.res);
   function render() {
     var f = { prog: el.prog.value, type: el.type.value, bal: +el.bal.value, price: el.price.value };
-    var rows = all.filter(function (l) {
+    var base = all.filter(function (l) {
       if (f.prog && l.programme !== f.prog) return false;
       if (f.type && l.programme_type !== f.type) return false;
       if (f.bal && l.balance < f.bal) return false;
@@ -19,8 +22,12 @@
       if (el.book.checked && !l.offers_booking) return false;
       return true;
     });
+    segBox.innerHTML = U.saleSeg(base, sale);
+    U.$$('#sale-box input').forEach(function (r) { r.onchange = function () { sale = r.value; render(); }; });
+    var rows = base.filter(function (l) { return U.saleMatch(l, sale); });
     var s = el.sort.value;
     rows.sort(function (a, b) {
+      var st = U.saleSort(a, b); if (st) return st;
       if (s === 'bal') return b.balance - a.balance;
       if (s === 'price') return (a.price_cpp || 1e9) - (b.price_cpp || 1e9);
       return a.created_at < b.created_at ? 1 : -1;

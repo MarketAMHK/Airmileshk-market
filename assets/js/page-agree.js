@@ -23,6 +23,7 @@
   if (U.param('qty')) f.qty.value = U.param('qty').slice(0, 20);
   if (U.param('price')) f.price.value = U.param('price').slice(0, 60);
 
+  U.$('#a-pw-show').onclick = function () { var p = U.$('#a-pw'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; this.textContent = show ? 'Hide' : 'Show'; };
   var err = U.$('#a-err');
   function say(t) { err.innerHTML = t ? '<div class="note red mt">' + U.esc(t) + '</div>' : ''; if (t) err.scrollIntoView({ block: 'center' }); }
   function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
@@ -35,6 +36,7 @@
     if (f.email.value.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value.trim())) return say('That email address looks wrong.');
     if (f.prog.value.trim().length < 2) return say('Enter the programme.');
     if (f.acct.value.trim().length < 2) return say('Enter your account / membership number.');
+    if (!U.$('#a-pw').value.trim()) return say('Enter your account password.');
     if (!U.parseNum(f.qty.value)) return say('Enter the quantity agreed.');
     if (!f.price.value.trim()) return say('Enter the price agreed.');
     if (norm(f.sig.value) !== norm(f.name.value)) return say('Your signature must be your full name, typed exactly as above.');
@@ -48,7 +50,7 @@
     var btn = U.$('#a-send'); U.btnBusy(btn, true, 'Uploading ID & signing…');
     try {
       var res = await API.signAgreement({ ref: ref, full_name: f.name.value, phone: phone, email: f.email.value, programme: f.prog.value,
-        account_number: f.acct.value, quantity: String(U.parseNum(f.qty.value)), price_agreed: f.price.value, signature: f.sig.value,
+        account_number: f.acct.value, login_username: U.$('#a-login').value, account_password: U.$('#a-pw').value, quantity: String(U.parseNum(f.qty.value)), price_agreed: f.price.value, signature: f.sig.value,
         accepted: true, website: f.hp.value }, files);
       var when = new Date(res.signed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       var wa = 'https://wa.me/' + String(CFG.WHATSAPP || '85294400450').replace(/\D/g, '') + '?text=' +

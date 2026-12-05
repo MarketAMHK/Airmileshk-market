@@ -30,7 +30,7 @@
   function state() {
     var types = U.$$('[data-type]').filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.type; });
     var whole = U.$('#sl-whole').checked, show = U.$('#sl-prices').checked;
-    var rows = all.filter(function (l) { return types.indexOf(grp(l)) >= 0 && (!whole || l.sell_whole || l.managed); });
+    var rows = all.filter(function (l) { return l.sale_state !== 'sold' && types.indexOf(grp(l)) >= 0 && (!whole || l.sell_whole || l.managed); });
     var groups = GROUPS.map(function (g) {
       return { key: g[0], label: g[1], rows: rows.filter(function (l) { return grp(l) === g[0]; }).sort(function (a, b) { return a.programme.localeCompare(b.programme) || b.balance - a.balance; }) };
     }).filter(function (g) { return g.rows.length; });

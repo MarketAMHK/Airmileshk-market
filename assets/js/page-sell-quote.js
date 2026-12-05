@@ -6,7 +6,7 @@
     name: U.$('#q-name'), cc: U.$('#q-cc'), num: U.$('#q-num'), email: U.$('#q-email'),
     prog: U.$('#prog'), other: U.$('#prog-other'), ptype: U.$('#ptype'), balance: U.$('#balance'),
     partial: U.$('#o-partial'), whole: U.$('#o-whole'), book: U.$('#o-book'), minq: U.$('#minq'),
-    cpp: U.$('#cpp'), wprice: U.$('#wprice'), list: U.$('#q-list'), hp: U.$('#q-website')
+    cpp: U.$('#cpp'), wprice: U.$('#wprice'), list: U.$('#q-list'), hp: U.$('#q-website'), wa: U.$('#q-wa')
   };
   var CODES = [['+852', 'Hong Kong'], ['+853', 'Macau'], ['+86', 'China'], ['+886', 'Taiwan'], ['+65', 'Singapore'], ['+60', 'Malaysia'],
     ['+66', 'Thailand'], ['+63', 'Philippines'], ['+62', 'Indonesia'], ['+84', 'Vietnam'], ['+81', 'Japan'], ['+82', 'Korea'], ['+91', 'India'],
@@ -31,6 +31,8 @@
     U.$$('[data-opt], #list-box').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
     U.$('#price-wrap').classList.toggle('hide', pm() !== 'fixed');
     U.$('#whole-price-field').classList.toggle('hide', !f.whole.checked);
+    U.$('#wa-box').classList.toggle('hide', !!f.email.value.trim());   // only needed when there's no email
+    U.$('#wa-box').classList.toggle('on', f.wa.checked);
     var t = type();
     U.$('#book-t').textContent = t === 'hotel' ? 'Book hotel stays for buyers' : t === 'airline' ? 'Issue award tickets for buyers' : 'Issue tickets or book hotel stays for buyers';
   }
@@ -51,6 +53,7 @@
     if (digits.length < 7) return say('Enter your WhatsApp or phone number.');
     if (!f.cc.value && !/^\s*\+/.test(num)) return say('Choose your country code, or type the full number starting with +.');
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say('That email address looks wrong.');
+    if (!email && !f.wa.checked) return say('Add your email, or tick "This number is on WhatsApp". We need one way to reach you about offers.');
     if (!programme || programme.length < 2) return say('Choose your programme.');
     if (!balance || balance <= 0) return say('Enter your balance.');
     if (wants && !email) return say('To list under your own name, add your email (you will use it to sign in and manage your ad). Or untick the box.');
@@ -68,19 +71,21 @@
       var res = await API.submitSellQuote({
         name: name, phone: phone, email: email, programme: programme, programme_type: type(), balance: balance,
         sell_partial: f.partial.checked, min_per_deal: minq || null, sell_whole: f.whole.checked, offers_booking: f.book.checked,
-        price_mode: pm(), price_cpp: cpp, whole_price_usd: wp, wants_listing: wants, website: f.hp.value
+        price_mode: pm(), price_cpp: cpp, whole_price_usd: wp, wants_listing: wants, website: f.hp.value,
+        whatsapp_confirmed: !email && f.wa.checked
       });
       var unit = type() === 'hotel' ? 'points' : 'miles';
       var listedLine = res.listing_type === 'member' ? (res.attach === 'existing_member' ? 'Yes, under my own account (paused)' : 'Yes, under my own name') : 'No (AirMilesHK may advertise it anonymously)';
       var text = 'Hello AirMilesHK! I would like a quote to sell my ' + programme + '.\n' +
         'Balance: ' + U.num(balance) + ' ' + unit + '\n' +
         (pm() === 'fixed' && (cpp || wp) ? 'My price: ' + (cpp ? U.cpp(cpp) + ' per ' + unit.replace(/s$/, '') : U.usd(wp) + ' for the whole account') + '\n' : '') +
-        'Listed on the Marketplace: ' + listedLine + '\n' + (name ? 'Name: ' + name : '');
+        'Listed on the Marketplace: ' + listedLine + '\n' + (name ? 'Name: ' + name + '\n' : '') + (res.ref ? 'Ref: ' + res.ref : '');
       var wa = 'https://wa.me/' + (CFG.WHATSAPP || '85294400450') + '?text=' + encodeURIComponent(text.trim());
       var head = res.listing_type !== 'member' ? 'Request received' : res.attach === 'existing_member' ? 'Added to your account' : 'Your ad is live';
       var line = !res.listing_id ? 'Send us the WhatsApp message and we will reply with a quote.'
         : res.attach === 'new_member' ? 'We emailed you a login link so you can edit your ad and get bid alerts. Now send us the WhatsApp message for your quote.'
         : res.attach === 'existing_member' ? 'You already have a marketplace account, so we added the ad there, paused. Sign in to switch it on. Now send us the WhatsApp message for your quote.'
+        : !email ? '<strong>Please press send in WhatsApp.</strong> Without an email, WhatsApp is how we reach you about offers, so your ad goes live only after we receive your message. AirMilesHK may then advertise your balance anonymously to our buyers. Your details are never shown.'
         : 'Now send us the WhatsApp message and we will reply with a quote. Meanwhile AirMilesHK may advertise your balance anonymously to our buyers. Your details are never shown.';
       U.$('#qf').outerHTML = '<div class="form-card done-card"><div class="big">' + head + '</div><p>' + line + '</p>' +
         '<a class="btn" style="background:#25D366;color:#fff" href="' + wa + '" target="_blank" rel="noopener">Open WhatsApp →</a>' +

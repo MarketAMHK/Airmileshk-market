@@ -285,3 +285,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.85rem}
 .notif .w{font-size:.75rem;color:var(--t3);margin-top:4px}
 .btn.wa{background:#25D366;color:#fff}.btn.wa:hover{background:#1ebe5b;box-shadow:none}
 .btn.wa.sent{background:#E7F5EE;color:var(--green);border:1px solid #BFE3D0}
+
+/* Under offer / Sold */
+.l-card.sold{opacity:.72}
+.l-card.sold:hover{opacity:1}
+.sale-seg small{font-size:.72rem;color:var(--t3);margin-left:2px}
+.sale-seg{flex-wrap:wrap}
+.l-card.sold .l-price .v{color:var(--red)}

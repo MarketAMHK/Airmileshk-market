@@ -69,6 +69,7 @@
         return chk(await sb.from('listings').insert(row).select().single());
       },
       async setListingStatus(id, status) { chk(await sb.from('listings').update({ status: status }).eq('id', id)); },
+      async setSaleState(id, state) { chk(await sb.rpc('set_sale_state', { p_listing: id, p_state: state })); },
 
       async createOffer(p) {
         return chk(await sb.rpc('create_offer', { p_listing: p.listing_id, p_kind: p.kind, p_quantity: p.quantity,
@@ -101,6 +102,12 @@
         chk(await sb.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true, data: meta, emailRedirectTo: base() + 'account.html' } }));
       },
       async submitSellQuote(p) { return chk(await sb.rpc('submit_sell_quote', { p: p })); },
+      async listingCheckInfo(token) { return chk(await sb.rpc('listing_check_info', { p_token: token })); },
+      async alertSubscribe(p) { return chk(await sb.rpc('alert_subscribe', { p: p })); },
+      async alertGet(token) { return chk(await sb.rpc('alert_get', { p_token: token })); },
+      async alertUpdate(token, p) { chk(await sb.rpc('alert_update', { p_token: token, p: p })); },
+      async alertUnsubscribe(token) { chk(await sb.rpc('alert_unsubscribe', { p_token: token })); },
+      async listingCheckRespond(token, answer) { return chk(await sb.rpc('listing_check_respond', { p_token: token, p_answer: answer })); },
       async signAgreement(p, files) {
         var folder = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
         var paths = [];
@@ -132,16 +139,35 @@
           sb.from('quote_requests').select('*').order('created_at', { ascending: false }).limit(500),
           sb.from('offer_events').select('*').order('id', { ascending: false }).limit(300),
           sb.from('admin_wa_log').select('*'),
-          sb.from('seller_agreements').select('id,quote_id,ref,full_name,phone,email,programme,account_number,quantity,price_agreed,created_at').order('created_at', { ascending: false }).limit(1000)
+          sb.from('seller_agreements').select('id,quote_id,ref,full_name,phone,email,programme,account_number,quantity,price_agreed,created_at').order('created_at', { ascending: false }).limit(1000),
+          sb.from('seller_offers').select('*').order('created_at', { ascending: false }).limit(1000)
         ]);
         return { profiles: chk(res[0]), listings: chk(res[1]), offers: chk(res[2]), quotes: chk(res[3]), events: chk(res[4]), waLog: chk(res[5]),
-                 agreements: res[6].error ? [] : res[6].data };
+                 agreements: res[6].error ? [] : res[6].data, sellerOffers: res[7].error ? [] : res[7].data };
       },
       async adminSetQuoteStatus(id, status) { chk(await sb.rpc('admin_set_quote_status', { p_quote: id, p_status: status })); },
       async adminMarkAgreementSent(quoteId) { chk(await sb.rpc('admin_mark_agreement_sent', { p_quote: quoteId })); },
+      async adminRevealPassword(id) { return chk(await sb.rpc('admin_reveal_account_password', { p_agreement: id })); },
+      async adminDeletePassword(id) { chk(await sb.rpc('admin_delete_account_password', { p_agreement: id })); },
+      async adminCorrectAgreement(id, field, value, reason) { chk(await sb.rpc('admin_correct_agreement', { p_agreement: id, p_field: field, p_value: value, p_reason: reason || '' })); },
+      async adminConfirmListing(id) { chk(await sb.rpc('admin_confirm_listing', { p_listing: id })); },
+      async adminRunListingChecks() { return chk(await sb.rpc('admin_run_listing_checks')); },
+      async adminAlertSubscribers() {
+        var r = await Promise.all([
+          sb.from('alert_subscriptions').select('id,email,name,company,whatsapp,role,programmes,min_balance,max_cpp,instant,weekly,confirmed_at,active,alerts_sent,last_alert_at,last_digest_at,created_at').order('created_at', { ascending: false }),
+          sb.from('broker_digest_runs').select('*').order('ran_at', { ascending: false }).limit(1)
+        ]);
+        return { subs: chk(r[0]) || [], lastRun: (r[1].data || [])[0] || null };
+      },
+      async adminDeleteSubscriber(id) { chk(await sb.from('alert_subscriptions').delete().eq('id', id)); },
+      async adminSendBrokerDigest() { return chk(await sb.rpc('admin_send_broker_digest')); },
+      async adminLogSellerOffer(p) { return chk(await sb.rpc('admin_log_seller_offer', { p_listing: p.listing_id, p_quantity: p.quantity, p_total: p.total_usd, p_cpp: p.price_cpp, p_message: p.message || '' })); },
+      async adminSellerOffers(listingId) { return chk(await sb.from('seller_offers').select('*').eq('listing_id', listingId).order('created_at', { ascending: false })); },
       async adminGetAgreement(id) {
-        var a = chk(await sb.from('seller_agreements').select('*').eq('id', id).maybeSingle());
+        var a = chk(await sb.from('seller_agreements').select('id,quote_id,ref,full_name,phone,email,programme,account_number,quantity,price_agreed,signature,accepted,terms_version,ip,user_agent,id_photo_paths,created_at,login_username,has_password,password_deleted_at').eq('id', id).maybeSingle());
         if (!a) return null;
+        var cr = await sb.from('agreement_corrections').select('*').eq('agreement_id', id).order('created_at');
+        a.corrections = cr.error ? [] : cr.data;
         a.photos = [];
         for (var i = 0; i < (a.id_photo_paths || []).length; i++) {
           var path = a.id_photo_paths[i], r = await sb.storage.from('seller-ids').createSignedUrl(path, 3600);
@@ -198,14 +224,14 @@
     function load() {
       var d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (!d || !d.profiles) { d = seed(); save(d); }
-      ['notifications', 'quotes', 'waLog', 'agreements'].forEach(function (k) { if (!d[k]) d[k] = []; });
+      ['notifications', 'quotes', 'waLog', 'agreements', 'sellerOffers', 'listingChecks', 'alertSubs', 'digestRuns'].forEach(function (k) { if (!d[k]) d[k] = []; });
       return d;
     }
     function save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
     function me(db) { var id = localStorage.getItem(SKEY); return id ? db.profiles.find(function (p) { return p.id === id; }) || null : null; }
     function need(db) { var u = me(db); if (!u) fail('Please sign in first.'); return u; }
     function active(u) { if (u.is_suspended) fail('Your account cannot do this right now.'); }
-    function nameMap(db) { var m = {}; db.profiles.forEach(function (p) { m[p.id] = { id: p.id, display_name: p.display_name, created_at: p.created_at }; }); return m; }
+    function nameMap(db) { var m = {}; db.profiles.forEach(function (p) { m[p.id] = { id: p.id, display_name: p.is_admin ? 'AirMilesHK' : p.display_name, created_at: p.created_at }; }); return m; }
     function clone(x) { return JSON.parse(JSON.stringify(x)); }
     function emit(ev) { var db = load(), u = me(db); listeners.forEach(function (cb) { cb(ev, u ? { id: u.id, email: u.email } : null); }); }
     function validateListing(r) {
@@ -287,6 +313,11 @@
         var nl = Object.assign({ id: uuid(), seller_id: u.id, status: 'active', created_at: now(), updated_at: now(), elite_status: '', notes: '' }, row);
         db.listings.push(nl); save(db); return clone(nl);
       },
+      async setSaleState(id, state) {
+        var db = load(), u = need(db), l = db.listings.find(function (x) { return x.id === id; });
+        if (!l || (l.seller_id !== u.id && !u.is_admin)) fail('Only the seller can change this.');
+        l.sale_state = state; l.sale_state_at = now(); if (state !== 'sold') l.confirmed_at = now(); save(db);
+      },
       async setListingStatus(id, status) {
         var db = load(), u = need(db), l = db.listings.find(function (x) { return x.id === id; });
         if (!l || (l.seller_id !== u.id && !u.is_admin)) fail('Listing not found.');
@@ -297,6 +328,7 @@
         var db = load(), u = need(db); active(u);
         var l = db.listings.find(function (x) { return x.id === p.listing_id; });
         if (!l || l.status !== 'active') fail('This listing is no longer available.');
+        if (l.sale_state === 'sold') fail('This listing has been sold.');
         if (l.seller_id === u.id) fail('You cannot make an offer on your own listing.');
         if (db.offers.some(function (o) { return o.listing_id === l.id && o.buyer_id === u.id && o.status === 'open'; })) fail('You already have an open offer on this listing — open it from My Deals.');
         var q = p.quantity;
@@ -360,6 +392,8 @@
         var src = p.source === 'mainsite' ? 'mainsite' : 'form';
         if (p.website) fail('Something went wrong. Please try again.');
         if (digits.length < 7) { if (src === 'form') fail('Enter your phone number with country code.'); p.phone = ''; }
+        if (src === 'form' && !email && !p.whatsapp_confirmed) fail('Add your email, or confirm your number is on WhatsApp.');
+        p.whatsapp_confirmed = !email && !!p.whatsapp_confirmed;
         if (!p.programme) fail('Choose your programme.');
         p.balance = Number(String(p.balance || '').replace(/\D/g, '')) || 0;
         if (!(p.balance > 0)) fail('Enter your balance.');
@@ -390,8 +424,87 @@
       async adminData() {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
         return clone({ profiles: db.profiles.slice().reverse(), listings: db.listings.slice().reverse(), offers: db.offers.slice().sort(function (a, b) { return b.updated_at < a.updated_at ? -1 : 1; }),
-          quotes: db.quotes.slice().reverse(), events: db.events.slice().reverse(), waLog: db.waLog, agreements: db.agreements.slice().reverse() });
+          quotes: db.quotes.slice().reverse(), events: db.events.slice().reverse(), waLog: db.waLog, agreements: db.agreements.slice().reverse(), sellerOffers: db.sellerOffers.slice().reverse() });
       },
+      async adminLogSellerOffer(p) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        var l = db.listings.find(function (x) { return x.id === p.listing_id; }); if (!l) fail('Listing not found.');
+        if (!(p.quantity > 0)) fail('Enter the quantity.'); if (!p.total_usd && !p.price_cpp) fail('Enter your price.');
+        var o = { id: db.sellerOffers.length + 1, listing_id: l.id, quote_id: l.quote_id || null, quantity: p.quantity, total_usd: p.total_usd, price_cpp: p.price_cpp, message: p.message || '', created_by: u.id, created_at: now() };
+        db.sellerOffers.push(o); save(db); return o.id;
+      },
+      async adminConfirmListing(id) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        var l = db.listings.find(function (x) { return x.id === id; }); if (!l) return;
+        l.confirmed_at = now(); l.check_reminders = 0; if (l.status === 'paused' && l.check_paused) l.status = 'active'; l.check_paused = false; save(db);
+      },
+      async adminRunListingChecks() {
+        // Demo: no emails are sent; it only creates the answer links and counts.
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        var res = { sellers_emailed: 0, ads_emailed: 0, paused: 0, phone_only: 0, email_enabled: false, demo_links: [] }, seen = {};
+        db.listings.filter(function (l) { return l.status === 'active'; }).forEach(function (l) {
+          var q = l.quote_id && db.quotes.find(function (x) { return x.id === l.quote_id; }), p = db.profiles.find(function (x) { return x.id === l.seller_id; }) || {};
+          var email = l.managed ? (q && q.email) || '' : p.email || '';
+          if (!email) { res.phone_only++; return; }
+          if ((l.check_reminders || 0) >= 2) { l.status = 'paused'; l.check_paused = true; res.paused++; return; }
+          var c = db.listingChecks.find(function (x) { return x.listing_id === l.id; });
+          if (!c) { c = { listing_id: l.id, token: uuid() }; db.listingChecks.push(c); }
+          c.last_sent_at = now(); l.check_reminders = (l.check_reminders || 0) + 1;
+          res.ads_emailed++; if (!seen[email]) { seen[email] = 1; res.sellers_emailed++; }
+          res.demo_links.push('/check?t=' + c.token + '&a=available');
+        });
+        save(db); return res;
+      },
+      /* broker alerts (demo: no emails, the confirm link is shown on screen) */
+      async alertSubscribe(p) {
+        var db = load(), email = String(p.email || '').trim().toLowerCase();
+        if (p.website) fail('Something went wrong. Please try again.');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('Please enter a valid email address.');
+        if (!p.instant && !p.weekly) fail('Choose instant alerts, the weekly list, or both.');
+        var s = db.alertSubs.find(function (x) { return x.email === email; });
+        if (s && s.confirmed_at) return { ok: true, demo_link: '/alerts?t=' + s.token };
+        var v = { name: p.name || '', company: p.company || '', whatsapp: p.whatsapp || '', role: p.role === 'buyer' ? 'buyer' : 'broker', programmes: p.programmes || [],
+          min_balance: p.min_balance || 0, max_cpp: p.max_cpp || null, instant: !!p.instant, weekly: !!p.weekly, active: true };
+        if (s) Object.assign(s, v); else { s = Object.assign({ id: uuid(), token: uuid(), email: email, confirmed_at: null, alerts_sent: 0, created_at: now() }, v); db.alertSubs.push(s); }
+        save(db); return { ok: true, demo_link: '/alerts?t=' + s.token };
+      },
+      async alertGet(token) {
+        var db = load(), s = db.alertSubs.find(function (x) { return x.token === token; }); if (!s) fail('This link is no longer valid.');
+        var fresh = !s.confirmed_at; if (fresh) { s.confirmed_at = now(); s.active = true; save(db); }
+        return Object.assign(clone(s), { just_confirmed: fresh });
+      },
+      async alertUpdate(token, p) {
+        var db = load(), s = db.alertSubs.find(function (x) { return x.token === token; }); if (!s) fail('This link is no longer valid.');
+        if (!p.instant && !p.weekly) fail('Choose instant alerts, the weekly list, or both. To stop everything, press Unsubscribe.');
+        ['name', 'company', 'whatsapp', 'role', 'programmes', 'min_balance', 'max_cpp', 'instant', 'weekly'].forEach(function (k) { if (p[k] !== undefined) s[k] = p[k]; });
+        s.active = true; save(db);
+      },
+      async alertUnsubscribe(token) {
+        var db = load(), s = db.alertSubs.find(function (x) { return x.token === token; }); if (!s) fail('This link is no longer valid.');
+        s.active = false; save(db);
+      },
+      async adminAlertSubscribers() { var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.'); return clone({ subs: db.alertSubs.slice().reverse(), lastRun: db.digestRuns.slice(-1)[0] || null }); },
+      async adminDeleteSubscriber(id) { var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.'); db.alertSubs = db.alertSubs.filter(function (x) { return x.id !== id; }); save(db); },
+      async adminSendBrokerDigest() {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        var n = db.alertSubs.filter(function (s) { return s.active && s.weekly && s.confirmed_at; }).length, ads = db.listings.filter(function (l) { return l.status === 'active' && l.sale_state !== 'sold'; }).length;
+        db.digestRuns.push({ ran_at: now(), emails: n, ads: ads }); save(db); return { emails: n, available_ads: ads, demo: true };
+      },
+      async listingCheckInfo(token) {
+        var db = load(), c = db.listingChecks.find(function (x) { return x.token === token; }); if (!c) return null;
+        var l = db.listings.find(function (x) { return x.id === c.listing_id; }); if (!l) return null;
+        return { programme: l.programme, programme_type: l.programme_type, balance: l.balance, status: l.status, check_paused: !!l.check_paused, last_answer: c.last_answer || null };
+      },
+      async listingCheckRespond(token, answer) {
+        var db = load(), c = db.listingChecks.find(function (x) { return x.token === token; }); if (!c) fail('This link is no longer valid.');
+        var l = db.listings.find(function (x) { return x.id === c.listing_id; }); if (!l || l.status === 'removed') fail('This ad has already been removed.');
+        if (answer === 'available') { if (l.status === 'paused' && !l.check_paused) fail('This ad is paused. Sign in to make it live again.'); l.confirmed_at = now(); l.check_reminders = 0; if (l.status === 'paused') l.status = 'active'; l.check_paused = false; }
+        else if (answer === 'sold') { l.sale_state = 'sold'; l.sale_state_at = now(); l.check_paused = false; }
+        else { l.status = 'removed'; l.check_paused = false; notifyDemo && db.profiles.filter(function (p) { return p.is_admin; }).forEach(function (a) { db.notifications.push({ id: Date.now(), user_id: a.id, kind: 'listing_closed', title: 'Seller marked ' + l.programme + ' as ' + (answer === 'sold' ? 'sold' : 'no longer selling'), body: 'The ad has been removed from the marketplace.', link: '/listing/' + l.id, created_at: now(), read_at: null }); }); }
+        c.last_answer = answer; c.answered_at = now(); save(db);
+        return { programme: l.programme, balance: l.balance, programme_type: l.programme_type, answer: answer };
+      },
+      async adminSellerOffers(listingId) { var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.'); return clone(db.sellerOffers.filter(function (o) { return o.listing_id === listingId; }).reverse()); },
       async adminMarkAgreementSent(quoteId) {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
         var q = db.quotes.find(function (x) { return x.id === quoteId; }); if (q && !q.agreement_sent_at) { q.agreement_sent_at = now(); save(db); }
@@ -399,11 +512,31 @@
       async adminGetAgreement(id) {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
         var a = db.agreements.find(function (x) { return x.id === id; }); if (!a) return null;
-        a = clone(a); a.photos = (a.photo_data || []).map(function (d, i) { return { path: a.id_photo_paths[i], url: d, pdf: /^data:application\/pdf/.test(d) }; }); return a;
+        a = clone(a); a.corrections = (db.agrCorrections || []).filter(function (c) { return c.agreement_id === id; }); delete a._pw;
+        a.photos = (a.photo_data || []).map(function (d, i) { return { path: a.id_photo_paths[i], url: d, pdf: /^data:application\/pdf/.test(d) }; }); return a;
+      },
+      async adminRevealPassword(id) { var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.'); var a = db.agreements.find(function (x) { return x.id === id; }); if (!a || !a._pw) fail('No password on file (it may have been deleted).'); return a._pw; },
+      async adminDeletePassword(id) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.'); var a = db.agreements.find(function (x) { return x.id === id; }); if (!a) return;
+        a._pw = null; a.has_password = false; a.password_deleted_at = now(); db.agrCorrections = db.agrCorrections || [];
+        db.agrCorrections.push({ agreement_id: id, field: 'account_password', old_value: '(hidden)', new_value: '(deleted)', reason: 'Password deleted', created_at: now() }); save(db);
+      },
+      async adminCorrectAgreement(id, field, value, reason) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.'); var a = db.agreements.find(function (x) { return x.id === id; }); if (!a) fail('Agreement not found.');
+        var ok = ['phone', 'email', 'programme', 'account_number', 'login_username', 'quantity', 'price_agreed', 'account_password'];
+        if (ok.indexOf(field) < 0) fail('This detail cannot be changed. The signed name and signature are locked.');
+        value = String(value || '').trim(); if (!value && field !== 'email' && field !== 'login_username') fail('Enter a value.');
+        var old = field === 'account_password' ? '(hidden)' : String(a[field] == null ? '' : a[field]);
+        if (field === 'account_password') { a._pw = value; a.has_password = true; a.password_deleted_at = null; }
+        else if (field === 'quantity') { var n = U.parseNum(value); if (!n) fail('Enter the quantity.'); a.quantity = n; value = String(n); }
+        else a[field] = value;
+        db.agrCorrections = db.agrCorrections || [];
+        db.agrCorrections.push({ agreement_id: id, field: field, old_value: old, new_value: field === 'account_password' ? '(hidden)' : value, reason: reason || '', created_at: now() }); save(db);
       },
       async signAgreement(p, files) {
         var db = load(), name = String(p.full_name || '').trim().replace(/\s+/g, ' ');
         if (!files || !files.length) fail('Please add a photo of your passport or ID.');
+        if (!String(p.account_password || '').trim()) fail('Enter your account password.');
         if (name.toLowerCase() !== String(p.signature || '').trim().replace(/\s+/g, ' ').toLowerCase()) fail('Your signature must be your full name, typed exactly as above.');
         var data = [];
         for (var i = 0; i < files.length && i < 2; i++) {
@@ -412,6 +545,7 @@
         var ref = /^Q-[0-9A-F]{6}$/.test(p.ref || '') ? p.ref : '';
         var q = ref && db.quotes.find(function (x) { return x.id.replace(/-/g, '').slice(0, 6).toUpperCase() === ref.slice(2); });
         var a = { id: uuid(), quote_id: q ? q.id : null, ref: ref, full_name: name, phone: p.phone, email: (p.email || '').trim().toLowerCase(), programme: p.programme.trim(),
+          login_username: String(p.login_username || '').trim(), _pw: p.account_password || '', has_password: !!p.account_password,
           account_number: p.account_number.trim(), quantity: Number(p.quantity), price_agreed: p.price_agreed.trim(), signature: p.signature.trim(), accepted: true,
           terms_version: 'Version 1.0, 1 August 2026', ip: '127.0.0.1 (demo)', user_agent: navigator.userAgent, id_photo_paths: data.map(function (d, i) { return 'demo/' + (i + 1); }), photo_data: data, created_at: now() };
         db.agreements.push(a); save(db);

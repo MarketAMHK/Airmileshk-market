@@ -22,6 +22,7 @@
 .doc .ids{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .doc .ids img{width:100%;border:1px solid #e5e7eb;border-radius:8px}
 .doc .terms{font-size:.8rem;color:#4A5E78;line-height:1.55}
+.print-only{display:none}
 .doc-foot{font-size:.75rem;color:#8A9BB5;padding:0 32px 24px}
 @media(max-width:560px){.doc dl{grid-template-columns:1fr}.doc .ids{grid-template-columns:1fr}.doc-head{flex-direction:column;align-items:flex-start}.doc-head .t{text-align:left}}
 @media print{
@@ -29,6 +30,7 @@
   body{background:#fff}.sec{padding:0!important}.doc{box-shadow:none;max-width:none;border-radius:0}
   .doc-head{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .doc .ids{page-break-inside:avoid}
+  .print-only{display:block!important}#pw-val{display:none}
 }
 </style>
 </head><body>

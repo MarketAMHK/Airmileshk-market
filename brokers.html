@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Broker Alerts — New Miles &amp; Points Accounts by Email | AirMilesHK Marketplace</title>
+<meta name="description" content="For brokers and buyers of airline miles and hotel points accounts. Get an email the moment a matching account is listed on the AirMilesHK Marketplace, plus a weekly list every Monday. Free.">
+<link rel="canonical" href="https://market.airmileshk.com/brokers">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/market.css">
+<link rel="icon" type="image/png" href="/assets/favicon.png"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<meta property="og:title" content="Broker alerts — new miles &amp; points accounts by email | AirMilesHK"><meta property="og:image" content="https://airmileshk.com/assets/og-image.jpg">
+<style>
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.done-card{text-align:center}.done-card .big{font-family:"Cormorant Garamond",serif;font-size:2rem;color:var(--navy);margin-bottom:8px}
+.af-group{margin-bottom:14px}.af-gh{display:flex;justify-content:space-between;align-items:center;font-size:.78rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);margin-bottom:8px}
+.af-gh .lnk{font-size:.78rem;text-transform:none;letter-spacing:0;background:none;border:0;cursor:pointer;padding:0}
+.af-progs{display:flex;flex-wrap:wrap;gap:8px}
+.af-p{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border2);border-radius:999px;background:#fff;font-size:.82rem;color:var(--t2);cursor:pointer;user-select:none}
+.af-p input{position:absolute;opacity:0;pointer-events:none}.af-p.on{border-color:var(--gold);background:var(--gold-bg);color:var(--navy);font-weight:500}
+.af-p.on::before{content:"✓";font-size:.75rem;color:var(--gold)}
+.br-why{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:26px}
+.br-why div{background:#fff;border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+.br-why strong{display:block;color:var(--navy);margin-bottom:4px}.br-why span{font-size:.85rem;color:var(--t2);line-height:1.5}
+</style>
+</head><body>
+<div id="hk-header"></div>
+<main>
+<section class="page-hero"><div class="W">
+  <div class="ey">For brokers &amp; buyers</div>
+  <h1>Be first to <em>new accounts</em></h1>
+  <p class="hs">Get an email the moment a miles or points account matching what you buy is listed, plus a full list of what's available every Monday. Free, and you can unsubscribe in one click.</p>
+</div></section>
+<section class="sec"><div class="W" style="max-width:760px">
+  <div class="br-why">
+    <div><strong>Instant alerts</strong><span>New ads go to subscribers the minute they're live, so you can make the first offer.</span></div>
+    <div><strong>Weekly list</strong><span>Every Monday: all available accounts that match, new ones first, under-offer marked.</span></div>
+    <div><strong>AirMilesHK in the middle</strong><span>Deals run through AirMilesHK, an independent miles broker since 2010.</span></div>
+  </div>
+  <div id="msg"></div>
+  <form id="bf" class="form-card" novalidate>
+    <h3>Your details</h3>
+    <div id="af"></div>
+    <div class="hp" aria-hidden="true"><label>Website <input id="b-website" tabindex="-1" autocomplete="off"></label></div>
+    <div id="b-err"></div>
+    <button class="btn block mt" type="submit" id="b-send">Start my alerts →</button>
+    <p class="f-hint" style="text-align:center;margin-top:10px">We'll email you a link to confirm. By signing up you accept the <a class="lnk" href="/terms.html" target="_blank">marketplace rules</a>.</p>
+  </form>
+</div></section>
+</main>
+<div id="hk-footer"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="/assets/js/config.js"></script><script src="/assets/js/programmes.js"></script><script src="/assets/js/api.js"></script><script src="/assets/js/app.js"></script>
+<script src="/assets/js/alert-form.js"></script>
+<script src="/assets/js/page-brokers.js"></script>
+</body></html>

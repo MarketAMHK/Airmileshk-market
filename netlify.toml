@@ -26,6 +26,16 @@
     X-Robots-Tag = "noindex, nofollow"
 
 [[headers]]
+  for = "/check*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/alerts*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
   for = "/agreement.html"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
