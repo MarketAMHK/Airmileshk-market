@@ -7,9 +7,10 @@
     todo: [['', 'Everything'], ['deals', 'Deals to arrange'], ['offers', 'New offers'], ['approve', 'Ads to approve'], ['check', 'Sellers to check'], ['agree', 'Agreements not signed']],
     deals: [['', 'All deals'], ['yours', 'Waiting for you'], ['open', 'Waiting for buyer'], ['accepted', 'Agreed: arrange payment'], ['completed', 'Completed'], ['closed', 'Declined / withdrawn / cancelled']],
     ads: [['live', 'Live'], ['pending', 'Waiting approval'], ['under_offer', 'Under offer'], ['sold', 'Sold'], ['paused', 'Paused'], ['removed', 'Removed'], ['check', 'Phone-only: check due'], ['unsigned', 'Agreement sent, not signed'], ['', 'All ads']],
+    agreements: [['', 'All agreements'], ['signed', 'Signed'], ['pending', 'Sent, not signed yet']],
     people: [['', 'All members'], ['seller', 'Sellers'], ['buyer', 'Buyers'], ['brokers', 'Broker alert subscribers'], ['suspended', 'Suspended'], ['admin', 'Admins']]
   };
-  var OLD_TABS = { approve: ['todo', 'approve'], check: ['ads', 'check'], brokers: ['people', 'brokers'], listings: ['ads', ''], members: ['people', ''], agreements: ['ads', 'unsigned'], quotes: ['ads', ''], activity: ['deals', ''] };
+  var OLD_TABS = { approve: ['todo', 'approve'], check: ['ads', 'check'], brokers: ['people', 'brokers'], listings: ['ads', ''], members: ['people', ''], agreements: ['agreements', ''], quotes: ['ads', ''], activity: ['deals', ''] };
   var SITE = 'https://market.airmileshk.com';
   var HIDE_KEY = 'amhk_admin_hidden', MARGIN_KEY = 'amhk_margin';
   function hidden() { try { return JSON.parse(localStorage.getItem(HIDE_KEY) || '{}'); } catch (e) { return {}; } }
@@ -97,6 +98,7 @@
     U.$('#c-todo').textContent = d.todo.length; U.$('#c-todo').classList.toggle('hot', d.todo.length > 0);
     U.$('#c-deals').textContent = yours + agreed || d.offers.length; U.$('#c-deals').classList.toggle('hot', yours + agreed > 0);
     U.$('#c-ads').textContent = live; U.$('#c-people').textContent = d.profiles.length;
+    U.$('#c-agreements').textContent = d.agreements.length + (d.agrPending.length ? ' +' + d.agrPending.length : '');
     render();
   }
 
@@ -242,6 +244,29 @@
         return [offerRef(o), o.created_at, o.status, listRef(l), l.programme, o.quantity, b.name, b.email, b.phone, s.name, s.phone, s.email, o.total_usd, so ? so.total_usd : ''];
       }));
 
+    } else if (tab === 'agreements') {
+      var signedRows = st === 'pending' ? [] : d.agreements.filter(function (a) { return hit(a.full_name, a.phone, a.email, a.programme, a.ref, a.account_number); })
+        .map(function (a) { return { at: a.created_at, a: a }; });
+      var pendRows = st === 'signed' ? [] : d.agrPending.filter(function (x) { return hit(x.name, x.phone, x.email, x.programme, quoteRef(x)); })
+        .map(function (x) { return { at: x.agreement_sent_at, q: x }; });
+      rows = signedRows.concat(pendRows).sort(function (x, y) { return x.at < y.at ? 1 : -1; });
+      head = ['Date', 'Name', 'Programme', 'Ref', 'Quantity', 'Price agreed', 'Status', ''];
+      body = rows.map(function (r) {
+        if (r.a) { var a = r.a;
+          return '<tr><td>' + U.date(a.created_at) + '<div class="muted" style="font-size:.72rem">' + new Date(a.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</div></td>' +
+            '<td><strong>' + U.esc(a.full_name) + '</strong><div class="muted" style="font-size:.78rem">' + U.esc(a.phone) + '</div></td><td>' + U.esc(a.programme) + '</td>' +
+            '<td style="font-family:JetBrains Mono,monospace;font-size:.78rem">' + U.esc(a.ref || '—') + '</td><td>' + U.num(a.quantity) + '</td><td>' + U.esc(a.price_agreed) + '</td>' +
+            '<td><span class="chip green">Signed</span></td><td><a class="btn ol sm" href="/agreement.html?id=' + a.id + '" target="_blank">View / PDF →</a></td></tr>'; }
+        var x = r.q;
+        return '<tr><td>' + U.date(x.agreement_sent_at) + '</td><td><strong>' + U.esc(x.name || '—') + '</strong><div class="muted" style="font-size:.78rem">' + U.esc(x.phone || '') + '</div></td><td>' + U.esc(x.programme) + '</td>' +
+          '<td style="font-family:JetBrains Mono,monospace;font-size:.78rem">' + quoteRef(x) + '</td><td>' + U.num(x.balance) + '<div class="muted" style="font-size:.72rem">balance</div></td><td>—</td>' +
+          '<td><span class="chip gold">Not signed</span></td><td>' + agreeBtn(x) + '</td></tr>';
+      });
+      if (!rows.length) body = ['<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">No agreements yet.</td></tr>'];
+      rowsForCsv = [['type', 'date', 'name', 'phone', 'email', 'programme', 'account_number', 'ref', 'quantity', 'price_agreed', 'status']].concat(rows.map(function (r) {
+        return r.a ? ['agreement', r.a.created_at, r.a.full_name, r.a.phone, r.a.email, r.a.programme, r.a.account_number, r.a.ref, r.a.quantity, r.a.price_agreed, 'signed']
+                   : ['quote', r.q.agreement_sent_at, r.q.name, r.q.phone, r.q.email, r.q.programme, '', quoteRef(r.q), '', '', 'pending'];
+      }));
     } else if (tab === 'ads') {
       var wk = Date.now() - 7 * 864e5;
       rows = d.listings.filter(function (l) {
