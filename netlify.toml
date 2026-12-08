@@ -75,3 +75,9 @@
   to = "/404.html"
   status = 404
   force = true
+
+# Old or outside links to /how-it-works go to the How it works section.
+[[redirects]]
+  from = "/how-it-works"
+  to = "/#how"
+  status = 301

@@ -67,9 +67,12 @@ for my $p (@P) {
   my $one   = $type eq 'airline' ? 'mile' : 'point';
   my $book  = $type eq 'hotel' ? 'a hotel stay' : $type eq 'airline' ? 'an award ticket' : 'a booking';
   my $N = esc($name);
-  my $title = "Buy & Sell $name " . ucfirst($unit) . " | AirMilesHK Marketplace";
-  my $desc  = "Browse $name $unit listed by members on the AirMilesHK Marketplace. Buy part of a balance, request $book, or list your own $unit free. AirMilesHK holds payment until delivery.";
-  my $mainLink = $main ? qq{<a class="lnk" href="$MAIN/$main">AirMilesHK's own $N page</a>} : qq{<a class="lnk" href="$MAIN/">AirMilesHK.com</a>};
+  my $title = "$name " . ucfirst($unit) . " & Accounts for Sale by Members | AirMilesHK Marketplace";
+  my $desc  = "Member listings of $name $unit and accounts for sale. See balances, prices and elite status, then make an offer through AirMilesHK, which holds payment until delivery.";
+  my $mainUrl = $main ? "$MAIN/$main" : "$MAIN/";
+  (my $mainShow = $mainUrl) =~ s{^https://}{}; $mainShow =~ s{/$}{};
+  my $directQ = $type eq 'bank' ? 'Prefer selling direct for a guaranteed price?' : 'Prefer buying direct with a guarantee?';
+  my $directLine = qq{<p class="direct-line" style="margin-top:14px;font-size:.9rem">$directQ → <a class="lnk" href="$mainUrl">$mainShow</a></p>};
   my @others = grep { $_->[2] eq $type && $_->[0] ne $slug } @P;
   my $otherLinks = join '', map { '<a class="chip" style="text-decoration:none" href="/' . $_->[0] . '">' . esc($_->[1]) . '</a>' } @others;
   my $ld = qq|{"\@context":"https://schema.org","\@type":"BreadcrumbList","itemListElement":[{"\@type":"ListItem","position":1,"name":"Marketplace","item":"$SITE/"},{"\@type":"ListItem","position":2,"name":| . jstr($name) . qq|,"item":"$SITE/$slug"}]}|;
@@ -94,9 +97,10 @@ $HEAD_FONTS
 <main>
 <section class="page-hero"><div class="W">
   <div class="ey"><a href="/" style="color:inherit;text-decoration:none">Marketplace</a> · $TYPE{$type}</div>
-  <h1>$N <em>$unit</em></h1>
+  <h1>$N $unit &amp; accounts <em>for sale by members</em></h1>
   <p class="hs">@{[esc($blurb)]} On the AirMilesHK Marketplace, members list the $N $unit they have, and buyers make offers or request $book. When a deal is agreed, AirMilesHK holds the payment until the seller delivers.</p>
   <div class="actions mt"><a href="#listings" class="btn">See $N listings →</a><a href="/sell-quote?programme=$slug" class="btn-ghost">Sell your $N $unit</a></div>
+  $directLine
 </div></section>
 
 <section id="listings" class="sec"><div class="W">
@@ -114,7 +118,7 @@ $HEAD_FONTS
     <li><strong>AirMilesHK replies</strong>Your offer goes to AirMilesHK, not the seller. We agree it with the seller and accept, counter or decline, usually within hours.</li>
     <li><strong>Pay AirMilesHK, get delivery</strong>You pay AirMilesHK, never the seller. We arrange delivery and only pay the seller after you have received it.</li>
   </ol>
-  <div class="note gold mt">Most loyalty programmes, including $N, do not allow selling or transferring $unit or accounts. Please read the <a class="lnk" href="/terms.html">marketplace rules</a> before you trade. Prefer a simple purchase? See $mainLink.</div>
+  <div class="note gold mt">Most loyalty programmes, including $N, do not allow selling or transferring $unit or accounts. Please read the <a class="lnk" href="/terms.html">marketplace rules</a> before you trade.</div>
   <h3 class="mt" style="margin-top:34px">Other @{[lc $TYPE{$type}]}</h3>
   <div class="chips mt">$otherLinks</div>
 </div></section>
@@ -144,7 +148,7 @@ $index =~ s{<!--PROGRAMMES-->.*?<!--/PROGRAMMES-->}{$block}s or die "PROGRAMMES 
 spit('index.html', $index);
 
 # sitemap.xml — public pages only.
-my @urls = ('/', (map { "/$_->[0]" } @P), '/sell-quote', '/terms.html');
+my @urls = ('/', (map { "/$_->[0]" } @P), '/brokers', '/terms.html');
 spit('sitemap.xml', qq{<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n} .
   join('', map { "  <url><loc>$SITE$_</loc><lastmod>$today</lastmod></url>\n" } @urls) . "</urlset>\n");
 
