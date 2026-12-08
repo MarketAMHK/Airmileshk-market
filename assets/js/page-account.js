@@ -55,7 +55,7 @@
     U.$('#c-sent').textContent = sentTurn || sent.length; U.$('#c-sent').classList.toggle('hot', !!sentTurn);
     U.$('#c-listings').textContent = listings.length;
     U.$('#received').innerHTML = rec.length ? rec.map(function (o) { return offerRow(o, true); }).join('') :
-      empty('No offers yet', 'When buyers bid on your listings, they will show up here.', '<a class="btn" href="sell.html">List your miles</a>');
+      empty('Offers come to AirMilesHK', 'Buyers make their offers to AirMilesHK. When we have a buyer for your miles, we contact you with our offer.', '<a class="btn" href="sell.html">List your miles</a>');
     U.$('#sent').innerHTML = sent.length ? sent.map(function (o) { return offerRow(o, false); }).join('') :
       empty('You have not made any offers', 'Browse listings and send a bid or a booking request.', '<a class="btn" href="index.html">Browse listings</a>');
     U.$('#listings').innerHTML = listings.length ? listings.map(function (l) {

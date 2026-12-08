@@ -137,7 +137,7 @@
           sb.from('listings').select('*').order('created_at', { ascending: false }),
           sb.from('offers').select('*').order('updated_at', { ascending: false }),
           sb.from('quote_requests').select('*').order('created_at', { ascending: false }).limit(500),
-          sb.from('offer_events').select('*').order('id', { ascending: false }).limit(300),
+          sb.from('offer_events').select('*').order('id', { ascending: false }).limit(2000),
           sb.from('admin_wa_log').select('*'),
           sb.from('seller_agreements').select('id,quote_id,ref,full_name,phone,email,programme,account_number,quantity,price_agreed,created_at').order('created_at', { ascending: false }).limit(1000),
           sb.from('seller_offers').select('*').order('created_at', { ascending: false }).limit(1000)
@@ -253,12 +253,15 @@
       var other = e.actor_id === o.buyer_id ? o.seller_id : o.buyer_id, link = '/deal.html?id=' + o.id;
       var admins = db.profiles.filter(function (p) { return p.is_admin; }).map(function (p) { return p.id; });
       function add(uid, kind, title, body) { if (uid) db.notifications.push({ id: db.notifications.length + 1, user_id: uid, kind: kind, title: title, body: body || '', link: link, offer_id: o.id, read_at: null, created_at: now() }); }
-      if (e.action === 'offer') { add(o.seller_id, 'new_offer', 'New ' + what + ' on your ' + prog + ' listing', e.message); admins.filter(function (a) { return a !== o.seller_id; }).forEach(function (a) { add(a, 'admin_new_offer', 'New ' + what + ' on ' + prog, e.message); }); }
-      else if (e.action === 'counter') add(other, 'counter', 'Counter-offer of ' + amt + ' on ' + prog, e.message);
-      else if (e.action === 'accept') { add(other, 'accepted', 'Deal agreed: ' + prog + ' for ' + amt, 'AirMilesHK will contact you on WhatsApp to arrange payment and delivery.'); admins.filter(function (a) { return a !== o.buyer_id && a !== o.seller_id; }).forEach(function (a) { add(a, 'admin_deal_agreed', 'Deal agreed: ' + prog + ' for ' + amt, 'Arrange payment and delivery.'); }); }
-      else if (e.action === 'decline') add(other, 'declined', 'Offer declined on ' + prog, e.message);
-      else if (e.action === 'withdraw') add(o.seller_id, 'withdrawn', 'Offer withdrawn on ' + prog, e.message);
-      else if (['complete', 'cancel', 'reopen'].indexOf(e.action) >= 0) [o.buyer_id, o.seller_id].forEach(function (u) { add(u, 'deal_' + e.action, ({ complete: 'Deal completed: ', cancel: 'Deal cancelled: ', reopen: 'Deal back to agreed: ' })[e.action] + prog, e.message); });
+      // Mirrors supabase/014: buyer's moves go to the admins, AirMilesHK's moves go to the buyer. The ad's seller is never told.
+      var refs = 'OF-' + o.id.replace(/-/g, '').slice(0, 4).toUpperCase() + ' · ad AM-' + String(o.listing_id).replace(/-/g, '').slice(0, 4).toUpperCase();
+      if (e.actor_id === o.buyer_id) {
+        var t = ({ offer: 'New ' + what + ' on ' + prog, counter: 'Buyer countered: ' + amt + ' on ' + prog, accept: 'Buyer accepted your price: ' + prog + ' for ' + amt, decline: 'Buyer declined your counter on ' + prog, withdraw: 'Buyer withdrew offer on ' + prog })[e.action] || 'Deal update on ' + prog;
+        admins.forEach(function (a) { add(a, 'admin_' + e.action, t, refs + (e.message ? ' · "' + e.message + '"' : '')); });
+      } else if (e.action === 'counter') add(o.buyer_id, 'counter', 'AirMilesHK counter-offer: ' + amt + ' for ' + prog, e.message);
+      else if (e.action === 'accept') add(o.buyer_id, 'accept', 'Deal agreed: ' + prog + ' for ' + amt, 'AirMilesHK will contact you on WhatsApp to arrange payment and delivery.');
+      else if (e.action === 'decline') add(o.buyer_id, 'decline', 'Offer declined on ' + prog, e.message);
+      else if (['complete', 'cancel', 'reopen'].indexOf(e.action) >= 0) add(o.buyer_id, 'deal_' + e.action, ({ complete: 'Deal completed: ', cancel: 'Deal cancelled: ', reopen: 'Deal back to agreed: ' })[e.action] + prog, e.message);
     }
 
     return {
@@ -341,18 +344,23 @@
         else if (p.kind === 'booking') { if (!l.offers_booking) fail('This seller does not issue tickets or book stays.'); if (!String(p.booking_details || '').trim()) fail('Describe the ticket or stay you need.'); }
         else fail('Unknown offer type.');
         var t = total(q, p.price_cpp, p.total_usd);
-        var o = { id: uuid(), listing_id: l.id, buyer_id: u.id, seller_id: l.seller_id, kind: p.kind, quantity: q || null, price_cpp: p.price_cpp, total_usd: t, booking_details: p.booking_details || '', status: 'open', awaiting: l.seller_id, created_at: now(), updated_at: now() };
+        // Every offer goes to AirMilesHK (mirrors supabase/014): the ad's seller is never a party.
+        var house = (db.profiles.filter(function (x) { return x.is_admin; }).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; })[0] || {}).id;
+        if (!house) fail('The marketplace is not ready yet.');
+        if (u.id === house) fail('Admins cannot make offers.');
+        var o = { id: uuid(), listing_id: l.id, buyer_id: u.id, seller_id: house, kind: p.kind, quantity: q || null, price_cpp: p.price_cpp, total_usd: t, booking_details: p.booking_details || '', status: 'open', awaiting: house, created_at: now(), updated_at: now() };
         db.offers.push(o); event(db, o, u.id, 'offer', { quantity: o.quantity, price_cpp: o.price_cpp, total_usd: t, message: p.message || '' });
         save(db); return o.id;
       },
       async respondOffer(p) {
         var db = load(), u = need(db), o = db.offers.find(function (x) { return x.id === p.offer_id; });
-        if (!o || (u.id !== o.buyer_id && u.id !== o.seller_id)) fail('Deal not found.');
+        var me = !o ? null : u.id === o.buyer_id ? o.buyer_id : (u.id === o.seller_id || u.is_admin) ? o.seller_id : null;
+        if (!me) fail('Deal not found.');
         if (o.status !== 'open') fail('This deal is already ' + o.status + '.');
-        var other = u.id === o.buyer_id ? o.seller_id : o.buyer_id, extra = { message: p.message || '' };
-        if (p.action === 'withdraw') { if (u.id !== o.buyer_id) fail('Only the buyer can withdraw an offer.'); o.status = 'withdrawn'; o.awaiting = null; }
+        var other = me === o.buyer_id ? o.seller_id : o.buyer_id, extra = { message: p.message || '' };
+        if (p.action === 'withdraw') { if (me !== o.buyer_id) fail('Only the buyer can withdraw an offer.'); o.status = 'withdrawn'; o.awaiting = null; }
         else if (['accept', 'decline', 'counter'].indexOf(p.action) >= 0) {
-          if (o.awaiting !== u.id) fail('Waiting for the other side to respond.');
+          if (o.awaiting !== me) fail('Waiting for the other side to respond.');
           if (p.action === 'accept') { o.status = 'accepted'; o.awaiting = null; }
           else if (p.action === 'decline') { o.status = 'declined'; o.awaiting = null; }
           else {

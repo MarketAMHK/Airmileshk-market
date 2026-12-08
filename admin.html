@@ -7,13 +7,29 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/market.css">
 <link rel="icon" type="image/png" href="assets/favicon.png">
+<style>
+.todo-group{margin:0 0 26px}.todo-group h3{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);margin:0 0 10px;font-family:"JetBrains Mono",monospace;font-weight:500}
+.tcard{background:#fff;border:1px solid var(--border);border-left:4px solid var(--gold);border-radius:10px;padding:16px 18px;margin-bottom:12px}
+.tcard.money{border-left-color:var(--green)}.tcard.check{border-left-color:var(--border2)}
+.tcard .tt{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+.tcard .tt strong{color:var(--navy);font-size:1rem}.tcard .when{font-size:.75rem;color:var(--t3)}
+.tcard .ref{font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--t3);margin-left:6px}
+.tcard .who{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px;margin:12px 0;font-size:.85rem;color:var(--t2)}
+.tcard .who .k{display:block;font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);margin-bottom:2px}
+.tcard .actions{margin-top:10px}
+.margin-box{background:var(--page);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-top:10px;font-size:.85rem}
+.margin-box input{width:90px;padding:6px 8px;border:1px solid var(--border2);border-radius:6px;font:inherit}
+.margin-box .mrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.todo-empty{text-align:center;padding:40px 10px;color:var(--t3)}
+details.tl summary{cursor:pointer;color:var(--navy);font-size:.8rem}details.tl ol{margin:8px 0 0;padding-left:18px;font-size:.8rem}
+</style>
 </head><body>
 <div id="hk-header"></div>
 <main>
 <section class="page-hero"><div class="W">
   <div class="ey">Admin</div>
   <h1>Marketplace <em>overview</em></h1>
-  <p class="hs">All members, listings and deals. Agreed deals need you to arrange payment and delivery.</p>
+  <p class="hs">Every buyer offer comes to you. Start with the To do tab: it lists everything waiting for you, with names, numbers and buttons.</p>
 </div></section>
 <section class="sec"><div class="W">
   <div class="actions mb"><button class="btn" type="button" id="new-ad-btn">+ Create ad</button><a class="btn ol" href="/share-list.html">Share list with brokers</a><a class="btn ol" href="/brokers" target="_blank">Broker sign-up page</a></div>
@@ -53,20 +69,16 @@
   </form>
   <div class="stats" id="stats"></div>
   <div class="tabs" role="tablist" id="tabs">
-    <button role="tab" data-tab="approve" aria-selected="true">To approve <span class="count" id="c-approve"></span></button>
+    <button role="tab" data-tab="todo" aria-selected="true">To do <span class="count" id="c-todo"></span></button>
     <button role="tab" data-tab="deals" aria-selected="false">Deals <span class="count" id="c-deals"></span></button>
-    <button role="tab" data-tab="activity" aria-selected="false">Activity · WhatsApp <span class="count" id="c-activity"></span></button>
-    <button role="tab" data-tab="quotes" aria-selected="false">Quote requests <span class="count" id="c-quotes"></span></button>
-    <button role="tab" data-tab="check" aria-selected="false">Seller check <span class="count" id="c-check"></span></button>
-    <button role="tab" data-tab="agreements" aria-selected="false">Agreements <span class="count" id="c-agreements"></span></button>
-    <button role="tab" data-tab="listings" aria-selected="false">Listings <span class="count" id="c-listings"></span></button>
-    <button role="tab" data-tab="members" aria-selected="false">Members <span class="count" id="c-members"></span></button>
-    <button role="tab" data-tab="brokers" aria-selected="false">Brokers <span class="count" id="c-brokers"></span></button>
+    <button role="tab" data-tab="ads" aria-selected="false">Ads <span class="count" id="c-ads"></span></button>
+    <button role="tab" data-tab="people" aria-selected="false">People <span class="count" id="c-people"></span></button>
   </div>
   <div class="actions mb"><input class="f-input" id="search" placeholder="Search name, email, programme…" style="max-width:340px">
     <select class="f-select" id="status-filter" style="max-width:220px"></select>
     <button class="btn ol sm" id="csv">Download CSV</button></div>
-  <div class="tbl-wrap"><table class="tbl" id="tbl"><thead></thead><tbody><tr><td class="loading">Loading…</td></tr></tbody></table></div>
+  <div id="cards" class="hide"></div>
+  <div class="tbl-wrap" id="tbl-wrap"><table class="tbl" id="tbl"><thead></thead><tbody><tr><td class="loading">Loading…</td></tr></tbody></table></div>
 </div></section>
 </main>
 <div id="hk-footer"></div>

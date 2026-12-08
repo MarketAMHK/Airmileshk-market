@@ -16,15 +16,18 @@
 
   function render() {
     var l = o.listing || {}, unit = l.programme_type === 'hotel' ? 'points' : 'miles';
-    var role = me === o.seller_id ? 'seller' : me === o.buyer_id ? 'buyer' : 'admin';
+    // Every offer is made to AirMilesHK: any admin answers on its behalf (the "seller" side of the deal).
+    var role = me === o.buyer_id ? 'buyer' : (me === o.seller_id || isAdmin) ? 'seller' : 'admin';
+    var side = role === 'seller' ? o.seller_id : me;
     var other = role === 'seller' ? o.buyer : o.seller;
-    var nm = function (uid) { return uid === me ? 'You' : (o.names[uid] ? o.names[uid].display_name : 'AirMilesHK'); };
-    var ref = 'AMHK-' + o.id.slice(0, 8).toUpperCase();
+    var nm = function (uid) { return uid === me || (role === 'seller' && uid === o.seller_id) ? 'You (AirMilesHK)' : (o.names[uid] ? o.names[uid].display_name : 'AirMilesHK'); };
+    if (role === 'buyer') nm = function (uid) { return uid === me ? 'You' : 'AirMilesHK'; };
+    var ref = 'OF-' + o.id.replace(/-/g, '').slice(0, 4).toUpperCase();
 
     U.$('#d-ey').textContent = (U.kindLabel[o.kind] || 'Deal') + ' · ' + ref;
     U.$('#d-title').innerHTML = U.esc(l.programme || 'Deal');
     U.$('#d-sub').textContent = role === 'admin' ? (o.buyer ? o.buyer.display_name : '?') + ' → ' + (o.seller ? o.seller.display_name : '?')
-      : (role === 'seller' ? 'Offer from ' : 'Your offer to ') + (other ? other.display_name : 'a member') + ' · started ' + U.date(o.created_at);
+      : (role === 'seller' ? 'Offer from ' + (other ? other.display_name : 'a member') : 'Your offer to AirMilesHK') + ' · started ' + U.date(o.created_at);
     U.$('#d-status').innerHTML = U.statusChip(o.status);
 
     var terms = [];
@@ -45,21 +48,21 @@
     }).join('');
 
     /* action box */
-    var box = U.$('#act-box'), myTurn = o.status === 'open' && o.awaiting === me;
+    var box = U.$('#act-box'), myTurn = o.status === 'open' && o.awaiting === side;
     var waText = encodeURIComponent('Hello AirMilesHK, about Marketplace deal ' + ref + ' (' + (l.programme || '') + ').');
     var waBtn = '<a class="btn dk block mt" target="_blank" rel="noopener" href="https://wa.me/' + (CFG.WHATSAPP || '85294400450') + '?text=' + waText + '">WhatsApp AirMilesHK about ' + ref + '</a>';
     if (role === 'admin') { box.innerHTML = '<h3>Viewing as admin</h3><p style="font-size:.88rem;margin:0">Status: ' + U.esc(o.status) + (o.awaiting ? ' — waiting for ' + U.esc(nm(o.awaiting)) : '') + '</p>'; }
     else if (o.status === 'accepted') {
       box.innerHTML = '<h3>Deal agreed 🎉</h3><p style="font-size:.9rem">AirMilesHK will contact you both on WhatsApp to arrange the next step.</p>' +
-        '<div class="note gold">' + (role === 'buyer' ? '<strong>Buyer:</strong> pay AirMilesHK only — never send money to the seller directly. We hold it until delivery is confirmed.'
-          : '<strong>Seller:</strong> do not transfer or book anything until AirMilesHK confirms we have received the buyer\'s payment.') + '</div>' + waBtn;
+        '<div class="note gold">' + (role === 'buyer' ? '<strong>Buyer:</strong> pay AirMilesHK only — never send money to anyone else. Ref ' + ref + '.'
+          : '<strong>Next:</strong> collect payment from the buyer, then agree the price with the seller and ask them to deliver. Use <a class="lnk" href="/admin.html">Admin → To do</a>.') + '</div>' + (role === 'buyer' ? waBtn : '');
     } else if (o.status === 'completed') {
       box.innerHTML = '<h3>Completed</h3><p style="font-size:.9rem;margin:0">This deal is complete. Thank you for trading on the AirMilesHK Marketplace.</p>';
     } else if (o.status !== 'open') {
       box.innerHTML = '<h3>Deal closed</h3><p style="font-size:.9rem">This deal was ' + U.esc(o.status) + '.</p>' + (role === 'buyer' ? '<a class="btn ol block" href="' + U.listingUrl(o.listing_id) + '">Back to the listing</a>' : '');
     } else if (myTurn) {
       var canQty = o.kind === 'purchase';
-      box.innerHTML = '<h3>Your move</h3><p style="font-size:.88rem">' + (role === 'seller' ? 'The buyer is waiting for your answer.' : 'The seller sent a counter-offer.') + ' Accept, counter or decline.</p>' +
+      box.innerHTML = '<h3>Your move</h3><p style="font-size:.88rem">' + (role === 'seller' ? 'The buyer is waiting for your answer.' : 'AirMilesHK sent a counter-offer.') + ' Accept, counter or decline.</p>' +
         '<div class="f-field"><label class="f-label" for="r-msg">Message (optional)</label><textarea class="f-text" id="r-msg" maxlength="2000" style="min-height:64px"></textarea></div>' +
         '<div class="actions"><button class="btn" data-act="accept">Accept ' + U.usd(o.total_usd) + '</button><button class="btn ol" id="show-counter">Counter</button><button class="btn danger" data-act="decline">Decline</button></div>' +
         '<form id="cf" class="hide mt" novalidate><div class="f-row">' +
@@ -70,7 +73,7 @@
         (role === 'buyer' ? '<p class="mt" style="font-size:.82rem;text-align:center;margin-bottom:0"><a href="#" class="lnk" data-act="withdraw">Withdraw my offer</a></p>' : '');
       wireCounter();
     } else {
-      box.innerHTML = '<h3>Waiting for ' + U.esc(other ? other.display_name : 'the other side') + '</h3><p style="font-size:.88rem">You will see their answer here. Check back in My Deals.</p>' +
+      box.innerHTML = '<h3>Waiting for ' + U.esc(role === 'buyer' ? 'AirMilesHK' : other ? other.display_name : 'the buyer') + '</h3><p style="font-size:.88rem">' + (role === 'buyer' ? 'We are checking with the seller. Our answer will appear here, and we email you.' : 'The buyer has your counter-offer. Their answer will appear here.') + '</p>' +
         (role === 'buyer' ? '<button class="btn ol block" data-act="withdraw">Withdraw my offer</button>' : '');
     }
     U.$$('#act-box [data-act]').forEach(function (b) {
@@ -103,7 +106,7 @@
   await load();
   if (!o) return;
   U.$('#wrap').classList.remove('hide');
-  if (U.param('sent')) msg.innerHTML = '<div class="note green mb"><strong>Sent.</strong> The seller will accept, counter or decline. Their answer will appear here and in My Deals.</div>';
+  if (U.param('sent')) msg.innerHTML = '<div class="note green mb"><strong>Sent to AirMilesHK.</strong> We check with the seller and accept, counter or decline, usually within hours. Our answer appears here and in My Deals, and we email you.</div>';
 
   if (isAdmin) {
     U.$('#admin-box').classList.remove('hide');
