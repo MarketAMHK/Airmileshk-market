@@ -140,11 +140,16 @@
           sb.from('offer_events').select('*').order('id', { ascending: false }).limit(2000),
           sb.from('admin_wa_log').select('*'),
           sb.from('seller_agreements').select('id,quote_id,ref,full_name,phone,email,programme,account_number,quantity,price_agreed,created_at').order('created_at', { ascending: false }).limit(1000),
-          sb.from('seller_offers').select('*').order('created_at', { ascending: false }).limit(1000)
+          sb.from('seller_offers').select('*').order('created_at', { ascending: false }).limit(1000),
+          sb.from('ad_notes').select('*').order('created_at', { ascending: false }).limit(3000),
+          sb.from('listing_checks').select('listing_id,last_sent_at,last_answer,answered_at')
         ]);
         return { profiles: chk(res[0]), listings: chk(res[1]), offers: chk(res[2]), quotes: chk(res[3]), events: chk(res[4]), waLog: chk(res[5]),
-                 agreements: res[6].error ? [] : res[6].data, sellerOffers: res[7].error ? [] : res[7].data };
+                 agreements: res[6].error ? [] : res[6].data, sellerOffers: res[7].error ? [] : res[7].data,
+                 adNotes: res[8].error ? [] : res[8].data, adNotesErr: res[8].error ? res[8].error.message : '', listingChecks: res[9].error ? [] : res[9].data };
       },
+      async adminAddAdNote(p) { return chk(await sb.rpc('admin_add_ad_note', { p_listing: p.listing_id, p_kind: p.kind, p_total: p.total_usd || null, p_offer: p.offer_id || null, p_message: p.message || '' })); },
+      async adminDeleteAdNote(id) { chk(await sb.rpc('admin_delete_ad_note', { p_id: id })); },
       async adminSetQuoteStatus(id, status) { chk(await sb.rpc('admin_set_quote_status', { p_quote: id, p_status: status })); },
       async adminMarkAgreementSent(quoteId) { chk(await sb.rpc('admin_mark_agreement_sent', { p_quote: quoteId })); },
       async adminRevealPassword(id) { return chk(await sb.rpc('admin_reveal_account_password', { p_agreement: id })); },
@@ -224,7 +229,7 @@
     function load() {
       var d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
       if (!d || !d.profiles) { d = seed(); save(d); }
-      ['notifications', 'quotes', 'waLog', 'agreements', 'sellerOffers', 'listingChecks', 'alertSubs', 'digestRuns'].forEach(function (k) { if (!d[k]) d[k] = []; });
+      ['notifications', 'quotes', 'waLog', 'agreements', 'sellerOffers', 'listingChecks', 'alertSubs', 'digestRuns', 'adNotes'].forEach(function (k) { if (!d[k]) d[k] = []; });
       return d;
     }
     function save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -432,8 +437,18 @@
       async adminData() {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
         return clone({ profiles: db.profiles.slice().reverse(), listings: db.listings.slice().reverse(), offers: db.offers.slice().sort(function (a, b) { return b.updated_at < a.updated_at ? -1 : 1; }),
-          quotes: db.quotes.slice().reverse(), events: db.events.slice().reverse(), waLog: db.waLog, agreements: db.agreements.slice().reverse(), sellerOffers: db.sellerOffers.slice().reverse() });
+          quotes: db.quotes.slice().reverse(), events: db.events.slice().reverse(), waLog: db.waLog, agreements: db.agreements.slice().reverse(), sellerOffers: db.sellerOffers.slice().reverse(),
+          adNotes: db.adNotes.slice().reverse(), adNotesErr: '', listingChecks: db.listingChecks });
       },
+      async adminAddAdNote(p) {
+        var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
+        if (!db.listings.some(function (x) { return x.id === p.listing_id; })) fail('Ad not found.');
+        if (p.kind === 'seller_counter' && !p.total_usd) fail('Enter the seller\'s price.');
+        if (p.kind === 'note' && !String(p.message || '').trim()) fail('Write the note.');
+        var n = { id: db.adNotes.length ? db.adNotes[db.adNotes.length - 1].id + 1 : 1, listing_id: p.listing_id, offer_id: p.offer_id || null, kind: p.kind, total_usd: p.total_usd || null, message: String(p.message || '').trim(), created_by: u.id, created_at: now() };
+        db.adNotes.push(n); save(db); return n.id;
+      },
+      async adminDeleteAdNote(id) { var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.'); db.adNotes = db.adNotes.filter(function (n) { return n.id !== id; }); save(db); },
       async adminLogSellerOffer(p) {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
         var l = db.listings.find(function (x) { return x.id === p.listing_id; }); if (!l) fail('Listing not found.');

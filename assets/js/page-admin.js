@@ -2,7 +2,7 @@
 // Every buyer offer is made to AirMilesHK; Eran agrees his own (lower) price with the seller.
 (async function () {
   var ctx = await App.start({ page: 'admin', auth: 'admin' });
-  var d, tab = 'todo', rowsForCsv = [];
+  var d, tab = 'todo', rowsForCsv = [], openAd = null;
   var STATUS = {
     todo: [['', 'Everything'], ['deals', 'Deals to arrange'], ['offers', 'New offers'], ['approve', 'Ads to approve'], ['check', 'Sellers to check'], ['agree', 'Agreements not signed']],
     deals: [['', 'All deals'], ['yours', 'Waiting for you'], ['open', 'Waiting for buyer'], ['accepted', 'Agreed: arrange payment'], ['completed', 'Completed'], ['closed', 'Declined / withdrawn / cancelled']],
@@ -67,8 +67,119 @@
   }
   function whoGrid(cells) { return '<div class="who">' + cells.map(function (c) { return '<div><span class="k">' + c[0] + '</span>' + c[1] + '</div>'; }).join('') + '</div>'; }
   function adLine(l) {
-    return '<a href="' + U.listingUrl(l.id) + '" target="_blank">' + U.esc(l.programme || '?') + ' · ' + U.num(l.balance) + ' ' + unitOf(l) + '</a> <span class="muted" style="font-family:JetBrains Mono,monospace;font-size:.72rem">' + listRef(l) + '</span>';
+    if (!l || !l.id) return '<span class="muted">Ad removed</span>';
+    return '<a href="#ad=' + l.id + '" data-adfile="' + l.id + '"><strong>' + U.esc(l.programme || '?') + ' · ' + U.num(l.balance) + ' ' + unitOf(l) + '</strong></a> <span class="muted" style="font-family:JetBrains Mono,monospace;font-size:.72rem">' + listRef(l) + '</span>' +
+      (openAd === l.id ? '' : ' <a href="#ad=' + l.id + '" data-adfile="' + l.id + '" class="lnk" style="font-size:.75rem;white-space:nowrap">Ad file →</a>');
   }
+  var NOTE_KIND = { seller_yes: 'Seller agreed', seller_no: 'Seller said no', seller_counter: 'Seller wants', note: 'Note' };
+  function notesFor(listingId) { return (d.adNotes || []).filter(function (n) { return n.listing_id === listingId; }); }
+  // Latest thing the seller said about this buyer offer (logged by you).
+  function sellerAnswer(o) {
+    var n = (d.adNotes || []).find(function (x) { return x.offer_id === o.id && x.kind !== 'note'; });
+    if (!n) return '';
+    var col = n.kind === 'seller_yes' ? 'var(--green)' : n.kind === 'seller_no' ? 'var(--red)' : 'var(--navy)';
+    return '<div style="font-size:.82rem;margin-top:6px;color:' + col + '"><strong>' + NOTE_KIND[n.kind] + (n.total_usd ? ' ' + money(n.total_usd) : '') + '</strong>' + (n.message ? ': ' + U.esc(n.message) : '') + ' <span class="muted">· ' + U.ago(n.created_at) + '</span></div>';
+  }
+  var VERBS = { offer: 'Offer', counter: 'Counter', accept: 'Accepted', decline: 'Declined', withdraw: 'Withdrawn', complete: 'Completed', cancel: 'Cancelled', reopen: 'Reopened' };
+  function historyHtml(o, open) {
+    var ev = d.events.filter(function (e) { return e.offer_id === o.id; }).slice().reverse();
+    if (!ev.length) return '';
+    return '<details class="tl"' + (open ? ' open' : '') + '><summary>Buyer history (' + ev.length + ')</summary><ol>' + ev.map(function (e) {
+      return '<li>' + U.date(e.created_at) + ' · ' + (e.actor_id === o.buyer_id ? 'Buyer' : 'AirMilesHK') + ': ' + (VERBS[e.action] || e.action) + (e.total_usd ? ' ' + money(e.total_usd) : '') + (e.message ? ' — “' + U.esc(e.message) + '”' : '') + '</li>';
+    }).join('') + '</ol></details>';
+  }
+  function offerStatus(o) { return o.status === 'open' ? (o.awaiting === o.buyer_id ? '<span class="chip">Waiting for buyer</span>' : '<span class="chip gold">Waiting for you</span>') : U.statusChip(o.status); }
+  function quickNoteBtns(o) {
+    return '<button class="btn ol sm" data-qnote="seller_yes" data-o="' + o.id + '">Seller agreed</button><button class="btn ol sm" data-qnote="seller_no" data-o="' + o.id + '">Seller said no</button>';
+  }
+  function pastOfferCard(o, l) {
+    var so = lastSellerOffer(l.id, o.created_at);
+    return card('check', '', U.esc(U.kindLabel[o.kind] || 'Offer') + ' · ' + money(o.total_usd) + ' ' + offerStatus(o), offerRef(o), o.updated_at,
+      whoGrid([['Buyer offered', '<strong>' + money(o.total_usd) + '</strong>' + (o.quantity ? '<br>' + U.num(o.quantity) + ' ' + unitOf(l) : '')], ['Buyer', contactHtml(buyerOf(o))],
+        ['Seller was offered', so ? priceText(so) + '<br><span class="muted">' + U.ago(so.created_at) + '</span>' : '<span class="muted">—</span>']]) + sellerAnswer(o) + historyHtml(o, false),
+      '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Open</a>');
+  }
+
+  /* ── Ad file: one screen with the ad, the seller, every buyer offer and all communication ── */
+  function adFile(l) {
+    if (!l) return '<div class="todo-empty"><h3>Ad not found</h3><p><a href="#" class="lnk" data-adback>← Back</a></p></div>';
+    var c = contactOf(l), q = l.quote_id ? d.qById[l.quote_id] : null, unit = unitOf(l), one = unit.replace(/s$/, '');
+    var offers = d.offers.filter(function (o) { return o.listing_id === l.id; }).sort(function (a, b) {
+      var w = function (o) { return o.status === 'accepted' ? 0 : o.status === 'open' && o.awaiting !== o.buyer_id ? 1 : o.status === 'open' ? 2 : 3; };
+      return w(a) - w(b) || (a.updated_at < b.updated_at ? 1 : -1);
+    });
+    var asked = q ? (q.price_mode === 'fixed' ? (q.price_cpp ? U.cpp(q.price_cpp) + ' per ' + one : q.whole_price_usd ? money(q.whole_price_usd) + ' whole account' : 'Fixed price') : 'Open to offers') : U.priceLine(l).v;
+    var opts = [l.sell_partial ? 'Partial' + (l.min_per_deal ? ' (min ' + U.short(l.min_per_deal) + ')' : '') : '', l.sell_whole ? 'Whole account' : '', l.offers_booking ? 'Books tickets / stays' : ''].filter(Boolean).join(', ');
+    var waS = waLink(c.phone, 'Hi ' + firstName(c.name) + ', this is AirMilesHK about your ' + l.programme + ' (' + U.num(l.balance) + ' ' + unit + ', ref ' + listRef(l) + ').');
+    var saleSel = l.status === 'active' ? '<select class="f-select" style="padding:5px 28px 5px 8px;font-size:.8rem;width:auto" data-salesel="' + l.id + '">' +
+      [['available', 'Available'], ['under_offer', 'Under offer'], ['sold', 'Sold']].map(function (o) { return '<option value="' + o[0] + '"' + ((l.sale_state || 'available') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' : '';
+    var stBtns = l.status === 'pending' ? approveBtns(l) : l.status === 'removed' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="active">Restore</button>'
+      : (l.status === 'active' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="paused">Pause</button>' : l.status === 'paused' ? '<button class="btn sm" data-l="' + l.id + '" data-st="active">Make live</button>' : '') +
+        '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed">Remove</button>';
+
+    var html = '<div class="actions mb"><a href="#" class="btn ol sm" data-adback>← Back to the list</a></div>';
+    html += '<div class="tcard" style="border-left-color:var(--navy)"><div class="tt"><div><strong style="font-size:1.25rem">' + U.esc(l.programme) + ' · ' + U.num(l.balance) + ' ' + unit + '</strong><span class="ref">' + listRef(l) + '</span> ' + U.statusChip(l.status) + '</div>' +
+      '<span class="when">Listed ' + U.date(l.created_at) + (l.managed ? ' · Private seller' : ' · Member ad') + '</span></div>' +
+      whoGrid([['Seller', contactHtml(c, { waNote: true })], ['Seller asked', U.esc(asked) + (l.elite_status ? '<br>Status: ' + U.esc(l.elite_status) : '') + (opts ? '<br><span class="muted">' + U.esc(opts) + '</span>' : '')],
+        ['Still available?', (l.confirmed_at ? 'Confirmed ' + U.ago(l.confirmed_at) : '<span class="muted">Never confirmed</span>') + (saleSel ? '<div style="margin-top:6px">' + saleSel + '</div>' : '')]]) +
+      ((q && q.notes) || l.notes ? '<div class="note mb" style="font-size:.82rem">Seller\'s notes: ' + U.esc((q && q.notes) || l.notes) + '</div>' : '') +
+      '<div class="actions">' + (waS ? '<a class="btn wa sm" target="_blank" rel="noopener" href="' + waS + '">WhatsApp seller</a>' : '') +
+        (c.email ? '<a class="btn ol sm" href="mailto:' + U.esc(c.email) + '?subject=' + encodeURIComponent('Your ' + l.programme + ' (' + listRef(l) + ')') + '">Email seller</a>' : '') +
+        agreeBtn(q) + '<a class="btn ol sm" href="' + U.listingUrl(l.id) + '" target="_blank">Public ad ↗</a>' + stBtns + '</div></div>';
+
+    // Buyer offers
+    html += '<div class="todo-group" style="margin-top:26px"><h3>Buyer offers · ' + offers.length + '</h3>';
+    html += offers.length ? offers.map(function (o) {
+      var it = { o: o, l: l };
+      return o.status === 'accepted' ? dealCard(it) : o.status === 'open' && o.awaiting !== o.buyer_id ? offerCard(it) : pastOfferCard(o, l);
+    }).join('') : '<div class="todo-empty" style="padding:18px">No offers on this ad yet.</div>';
+    html += '</div>';
+
+    // Seller: log + timeline
+    var tl = [];
+    tl.push({ at: l.created_at, t: 'Ad listed' + (q ? ' from the sell form (' + quoteRef(q) + (q.source === 'mainsite' ? ', airmileshk.com' : q.source === 'admin' ? ', added by you' : '') + ')' : ' by the member') });
+    if (q && q.created_at && q.created_at < l.created_at) tl.push({ at: q.created_at, t: 'Seller asked for a quote: ' + U.esc(asked) });
+    d.sellerOffers.filter(function (s) { return s.listing_id === l.id; }).forEach(function (s) {
+      tl.push({ at: s.created_at, cls: 'gold', t: '<strong>You offered the seller ' + priceText(s) + '</strong>' + (s.quantity && s.quantity !== l.balance ? ' for ' + U.num(s.quantity) + ' ' + unit : '') + (s.message ? ' · ' + U.esc(s.message) : '') });
+    });
+    notesFor(l.id).forEach(function (n) {
+      var o = n.offer_id ? d.oById[n.offer_id] : null;
+      tl.push({ at: n.created_at, cls: n.kind, t: '<strong>' + NOTE_KIND[n.kind] + (n.total_usd ? ' ' + money(n.total_usd) : '') + '</strong>' + (o ? ' · about ' + offerRef(o) : '') + (n.message ? ': ' + U.esc(n.message) : '') +
+        ' <a href="#" class="lnk muted" style="font-size:.72rem" data-delnote="' + n.id + '">delete</a>' });
+    });
+    var lc = (d.listingChecks || []).find(function (x) { return x.listing_id === l.id; });
+    if (lc && lc.last_sent_at) tl.push({ at: lc.last_sent_at, t: 'Weekly "still available?" email sent' });
+    if (lc && lc.answered_at) tl.push({ at: lc.answered_at, t: 'Seller answered the weekly email: <strong>' + U.esc(String(lc.last_answer || '').replace(/_/g, ' ')) + '</strong>' });
+    else if (l.confirmed_at) tl.push({ at: l.confirmed_at, t: 'Marked still available' });
+    if (q && q.agreement_sent_at) tl.push({ at: q.agreement_sent_at, t: 'Selling agreement sent' });
+    var ag = q ? d.agrByQuote[q.id] : null;
+    if (ag) tl.push({ at: ag.created_at, cls: 'seller_yes', t: '<strong>Agreement signed</strong>' + (ag.price_agreed ? ' · ' + U.esc(ag.price_agreed) : '') + ' · <a class="lnk" target="_blank" href="/agreement.html?id=' + ag.id + '">View / PDF</a>' });
+    if (l.sale_state_at && l.sale_state) tl.push({ at: l.sale_state_at, t: 'Marked ' + U.esc(l.sale_state.replace('_', ' ')) });
+    tl.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    var colour = { seller_yes: 'var(--green)', seller_no: 'var(--red)', seller_counter: 'var(--navy)', gold: 'var(--gold)' };
+
+    html += '<div class="todo-group"><h3>Seller: everything so far</h3>' +
+      '<div class="tcard" style="border-left-color:var(--navy)"><strong>Log what the seller said</strong>' +
+        '<div class="f-row mt" style="gap:10px;align-items:end">' +
+          '<div class="f-field" style="margin:0"><label class="f-label">What happened</label><select class="f-select" id="an-kind"><option value="seller_yes">Seller agreed</option><option value="seller_no">Seller said no</option><option value="seller_counter">Seller wants a different price</option><option value="note">Note / call / other</option></select></div>' +
+          '<div class="f-field" style="margin:0"><label class="f-label">Price US$ (optional)</label><input class="f-input" id="an-total" inputmode="decimal" placeholder="e.g. 1,200"></div>' +
+          '<div class="f-field" style="margin:0"><label class="f-label">About which offer</label><select class="f-select" id="an-offer"><option value="">Not about one offer</option>' +
+            offers.map(function (o, i) { return '<option value="' + o.id + '"' + (i === 0 && o.status !== 'declined' ? ' selected' : '') + '>' + offerRef(o) + ' · ' + money(o.total_usd) + ' · ' + U.esc(buyerOf(o).name || 'buyer') + '</option>'; }).join('') + '</select></div>' +
+        '</div>' +
+        '<div class="f-field" style="margin:10px 0 0"><textarea class="f-text" id="an-msg" maxlength="2000" style="min-height:56px" placeholder="What did they say? e.g. Happy at US$1,200, can transfer tomorrow."></textarea></div>' +
+        '<div class="actions" style="margin-top:8px"><button class="btn sm" type="button" data-addnote="' + l.id + '">Save</button>' +
+          (d.adNotesErr ? '<span class="muted" style="font-size:.78rem">Not switched on yet: run database update 016.</span>' : '') + '</div></div>' +
+      '<ol style="list-style:none;padding:0;margin:14px 0 0">' + tl.map(function (x) {
+        return '<li style="padding:9px 0 9px 14px;border-left:3px solid ' + (colour[x.cls] || 'var(--border2)') + ';margin-bottom:6px;font-size:.88rem;background:#fff;border-radius:0 8px 8px 0">' +
+          '<span class="muted" style="font-size:.74rem;display:block">' + U.date(x.at) + ' · ' + U.ago(x.at) + '</span>' + x.t + '</li>';
+      }).join('') + '</ol></div>';
+    return html;
+  }
+  function openAdFile(id) {
+    openAd = id; history.replaceState(null, '', '#ad=' + id); render();
+    var t = U.$('#tabs'); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
+  }
+  function closeAdFile() { openAd = null; history.replaceState(null, '', '#' + tab); render(); }
 
   async function load() {
     try { d = await API.adminData(); }
@@ -130,14 +241,15 @@
       ['Buyer', contactHtml(b)],
       ['Seller', contactHtml(s)]
     ]) + (last && last.message ? '<div class="note mb" style="font-size:.82rem">Buyer wrote: “' + U.esc(last.message) + '”</div>' : '') +
-      (o.booking_details ? '<div class="note mb" style="font-size:.82rem">Booking request: ' + U.esc(o.booking_details) + '</div>' : '') +
+      (o.booking_details ? '<div class="note mb" style="font-size:.82rem">Booking request: ' + U.esc(o.booking_details) + '</div>' : '') + historyHtml(o, false) +
       '<div class="margin-box" data-mbox="' + o.id + '"><div class="mrow"><strong>1. Offer the seller</strong> Your margin <input type="number" step="0.5" min="0" max="90" value="' + m + '" data-m> % →' +
         ' pay seller US$ <input inputmode="decimal" value="' + sellTotal + '" data-st> ' + (qty ? '<span class="muted" data-sc>' + (sellCpp ? U.cpp(sellCpp) + ' per ' + unit.replace(/s$/, '') : '') + '</span>' : '') +
         ' <span class="muted" data-mm>You keep ' + money(Number(o.total_usd || 0) - sellTotal) + '</span></div>' +
         '<div class="actions" style="margin-top:8px">' + (s.phone ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '">WhatsApp seller this offer</a>' : '') +
           (s.email ? '<a class="btn ol sm" href="#" data-sendmail="' + o.id + '">Email seller this offer</a>' : '') +
           (!s.phone && !s.email ? '<span class="muted">No seller contact. Add one in Ads.</span>' : '') + '</div>' +
-        (so ? '<div class="muted" style="margin-top:6px;font-size:.8rem">Offered to seller: <strong>' + priceText(so) + '</strong> · ' + U.ago(so.created_at) + '</div>' : '') + '</div>' +
+        (so ? '<div class="muted" style="margin-top:6px;font-size:.8rem">Offered to seller: <strong>' + priceText(so) + '</strong> · ' + U.ago(so.created_at) + '</div>' : '') +
+        sellerAnswer(o) + '<div class="actions" style="margin-top:8px"><span class="muted" style="font-size:.8rem">Seller replied?</span>' + quickNoteBtns(o) + '</div></div>' +
       '<div class="margin-box"><strong>2. When the seller says yes</strong>, answer the buyer:</div>';
     var acts = '<button class="btn sm" data-respond="accept" data-o="' + o.id + '">Accept buyer ' + money(o.total_usd) + '</button>' +
       '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Counter the buyer</a>' +
@@ -190,6 +302,11 @@
     if (!d) return;
     var q = U.$('#search').value.trim().toLowerCase(), st = U.$('#status-filter').value, head, body, rows;
     function hit() { return !q || Array.prototype.join.call(arguments, ' ').toLowerCase().indexOf(q) >= 0; }
+    U.$('#filter-bar').classList.toggle('hide', !!openAd);
+    if (openAd) {
+      U.$('#cards').classList.remove('hide'); U.$('#tbl-wrap').classList.add('hide');
+      U.$('#cards').innerHTML = adFile(d.lById[openAd]); wire([]); return;
+    }
     U.$('#cards').classList.toggle('hide', tab !== 'todo'); U.$('#tbl-wrap').classList.toggle('hide', tab === 'todo');
 
     if (tab === 'todo') {
@@ -226,12 +343,7 @@
       head = ['Offer', 'Ad', 'Buyer', 'Seller', 'Buyer pays', 'Seller gets', 'Status', ''];
       body = rows.map(function (o) {
         var l = d.lById[o.listing_id] || {}, so = lastSellerOffer(l.id, o.created_at), unit = unitOf(l);
-        var stLabel = o.status === 'open' ? (o.awaiting === o.buyer_id ? '<span class="chip">Waiting for buyer</span>' : '<span class="chip gold">Waiting for you</span>') : U.statusChip(o.status);
-        var ev = d.events.filter(function (e) { return e.offer_id === o.id; }).slice().reverse();
-        var verbs = { offer: 'Offer', counter: 'Counter', accept: 'Accepted', decline: 'Declined', withdraw: 'Withdrawn', complete: 'Completed', cancel: 'Cancelled', reopen: 'Reopened' };
-        var tl = ev.length ? '<details class="tl"><summary>History (' + ev.length + ')</summary><ol>' + ev.map(function (e) {
-          return '<li>' + U.date(e.created_at) + ' · ' + (e.actor_id === o.buyer_id ? 'Buyer' : 'AirMilesHK') + ': ' + (verbs[e.action] || e.action) + (e.total_usd ? ' ' + money(e.total_usd) : '') + (e.message ? ' — “' + U.esc(e.message) + '”' : '') + '</li>';
-        }).join('') + '</ol></details>' : '';
+        var stLabel = offerStatus(o) + sellerAnswer(o), tl = historyHtml(o, false);
         return '<tr><td><strong style="font-family:JetBrains Mono,monospace">' + offerRef(o) + '</strong><div class="muted" style="font-size:.75rem">' + U.date(o.created_at) + '</div>' + tl + '</td>' +
           '<td>' + adLine(l) + (o.quantity ? '<div class="muted" style="font-size:.78rem">Wants ' + U.num(o.quantity) + ' ' + unit + '</div>' : '') + '</td>' +
           '<td style="font-size:.82rem">' + contactHtml(buyerOf(o)) + '</td><td style="font-size:.82rem">' + contactHtml(contactOf(l)) + '</td>' +
@@ -278,7 +390,7 @@
         if (st === 'unsigned' && !(qq && qq.agreement_sent_at && !d.agrByQuote[qq.id])) return false;
         return hit(l.programme, c.name, c.phone, c.email, c.ref, listRef(l), l.notes);
       }).sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; });
-      head = ['Ad', 'Seller asked', 'Seller (private)', 'Status', 'Confirmed', 'Agreement / our offer', st === 'check' ? '<button class="btn ol sm" type="button" id="run-check" title="Normally runs by itself every Monday 10:00 HK time">Send check emails now</button>' : ''];
+      head = ['Ad', 'Buyer offers', 'Seller asked', 'Seller (private)', 'Status', 'Confirmed', 'Agreement / our offer', st === 'check' ? '<button class="btn ol sm" type="button" id="run-check" title="Normally runs by itself every Monday 10:00 HK time">Send check emails now</button>' : ''];
       body = rows.map(function (l) {
         var qq = l.quote_id ? d.qById[l.quote_id] : null, unit = unitOf(l), so = lastSellerOffer(l.id);
         var asked = l.managed && qq ? (qq.price_mode === 'fixed' ? (qq.price_cpp ? U.cpp(qq.price_cpp) : qq.whole_price_usd ? money(qq.whole_price_usd) + ' whole' : 'Fixed') : 'Open to offers') : U.priceLine(l).v;
@@ -286,7 +398,10 @@
         var stHtml = U.statusChip(l.status) + (l.status === 'active' ? '<div style="margin-top:6px"><select class="f-select" style="padding:5px 28px 5px 8px;font-size:.78rem;min-width:120px" data-salesel="' + l.id + '">' +
           [['available', 'Available'], ['under_offer', 'Under offer'], ['sold', 'Sold']].map(function (o) { return '<option value="' + o[0] + '"' + ((l.sale_state || 'available') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' : '');
         var c = contactOf(l), wa = waLink(c.phone, 'Hi ' + firstName(c.name) + ', this is AirMilesHK about your ' + l.programme + ' (' + U.num(l.balance) + ' ' + unit + ').');
-        var acts = (l.status === 'pending' ? approveBtns(l) : l.status === 'removed' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="active">Restore</button>'
+        var lo = d.offers.filter(function (o) { return o.listing_id === l.id; });
+        var loWait = lo.filter(function (o) { return (o.status === 'open' && o.awaiting !== o.buyer_id) || o.status === 'accepted'; }).length;
+        var offCell = lo.length ? '<a href="#ad=' + l.id + '" data-adfile="' + l.id + '" class="chip' + (loWait ? ' gold' : '') + '" style="text-decoration:none">' + lo.length + ' offer' + (lo.length === 1 ? '' : 's') + (loWait ? ' · ' + loWait + ' for you' : '') + '</a>' : '<span class="muted">—</span>';
+        var acts = '<a class="btn sm" href="#ad=' + l.id + '" data-adfile="' + l.id + '">Open ad file</a>' + (l.status === 'pending' ? approveBtns(l) : l.status === 'removed' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="active">Restore</button>'
             : (l.status === 'active' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="paused">Pause</button>' : l.status === 'paused' ? '<button class="btn sm" data-l="' + l.id + '" data-st="active">Make live</button>' : '') +
               '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed">Remove</button>') +
           (d.checkDue.indexOf(l) >= 0 ? '<button class="btn sm" data-confirm="' + l.id + '">Still available</button>' : '') +
@@ -295,7 +410,7 @@
           (l.managed && qq && l.status !== 'removed' ? '<button class="btn ol sm" data-convert="' + qq.id + '" title="Move this ad to the customer\'s own member account">Switch to member</button>' : '');
         return '<tr><td>' + adLine(l) + '<div class="muted" style="font-size:.75rem">' + U.date(l.created_at) + (l.managed ? ' · Private seller' : ' · Member ad') +
             (qq && qq.source === 'mainsite' ? ' · airmileshk.com' : qq && qq.source === 'admin' ? ' · added by you' : '') + (opts ? ' · ' + U.esc(opts) : '') + '</div></td>' +
-          '<td style="font-size:.82rem">' + U.esc(asked) + '</td><td style="font-size:.82rem">' + contactHtml(c, { waNote: l.status === 'pending' }) + '</td><td>' + stHtml + '</td>' +
+          '<td>' + offCell + '</td><td style="font-size:.82rem">' + U.esc(asked) + '</td><td style="font-size:.82rem">' + contactHtml(c, { waNote: l.status === 'pending' }) + '</td><td>' + stHtml + '</td>' +
           '<td style="font-size:.82rem">' + (l.confirmed_at ? U.ago(l.confirmed_at) : '<span class="muted">Never</span>') + (c.email && l.status === 'active' ? '<div class="muted" style="font-size:.72rem">Emailed weekly' + (l.check_reminders ? ' · ' + l.check_reminders + ' unanswered' : '') + '</div>' : '') + '</td>' +
           '<td style="font-size:.82rem">' + agreeBtn(qq) + (so ? '<div class="muted" style="margin-top:4px">Our offer: ' + priceText(so) + ' · ' + U.ago(so.created_at) + '</div>' : '') + '</td>' +
           '<td><div class="actions">' + acts + '</div></td></tr>';
@@ -362,12 +477,33 @@
       '. Payment to you in your own name once the transfer is done. Shall we go ahead? (ref ' + listRef(x.l) + ')';
   }
   async function logSellerOffer(x, how) {
-    try { await API.adminLogSellerOffer({ listing_id: x.l.id, quantity: x.o.quantity || null, total_usd: x.total, price_cpp: x.cpp, message: how + ' · for ' + offerRef(x.o) }); }
+    try { await API.adminLogSellerOffer({ listing_id: x.l.id, quantity: x.qty || x.l.balance, total_usd: x.total, price_cpp: x.cpp, message: how + ' · for ' + offerRef(x.o) }); }
     catch (e) { U.toast('Offer sent, but not saved: ' + e.message, true); }
   }
   function wire(rows) {
-    var root = tab === 'todo' ? U.$('#cards') : U.$('#tbl');
+    var root = tab === 'todo' || openAd ? U.$('#cards') : U.$('#tbl');
     function $$(s) { return U.$$(s, root); }
+    $$('[data-adfile]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); openAdFile(a.dataset.adfile); }; });
+    $$('[data-adback]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); closeAdFile(); }; });
+    $$('[data-qnote]').forEach(function (b) {
+      b.onclick = async function () {
+        var o = d.oById[b.dataset.o], kind = b.dataset.qnote, box = U.$('[data-mbox="' + o.id + '"]'), so = lastSellerOffer(o.listing_id, o.created_at);
+        var amt = kind === 'seller_yes' ? (so && so.total_usd ? Number(so.total_usd) : box ? U.parseDec(U.$('[data-st]', box).value) : null) : null;
+        var msg = prompt((kind === 'seller_yes' ? 'Seller agreed' + (amt ? ' to ' + money(amt) : '') : 'Seller said no') + ' for ' + offerRef(o) + '. Anything to add? (optional)', '');
+        if (msg === null) return;
+        try { await API.adminAddAdNote({ listing_id: o.listing_id, kind: kind, total_usd: amt, offer_id: o.id, message: msg }); U.toast('Saved'); load(); } catch (e) { U.toast(e.message, true); }
+      };
+    });
+    $$('[data-addnote]').forEach(function (b) {
+      b.onclick = async function () {
+        var p = { listing_id: b.dataset.addnote, kind: U.$('#an-kind').value, total_usd: U.parseDec(U.$('#an-total').value) || null, offer_id: U.$('#an-offer').value || null, message: U.$('#an-msg').value };
+        U.btnBusy(b, true, 'Saving…');
+        try { await API.adminAddAdNote(p); U.toast('Saved'); load(); } catch (e) { U.toast(e.message, true); U.btnBusy(b, false); }
+      };
+    });
+    $$('[data-delnote]').forEach(function (a) {
+      a.onclick = async function (e) { e.preventDefault(); if (!confirm('Delete this note?')) return; try { await API.adminDeleteAdNote(Number(a.dataset.delnote)); load(); } catch (x) { U.toast(x.message, true); } };
+    });
     // Margin calculator: margin % ↔ price to the seller.
     $$('[data-mbox]').forEach(function (box) {
       var o = d.oById[box.dataset.mbox], l = d.lById[o.listing_id] || {}, qty = o.quantity || l.balance, unit = unitOf(l), bt = Number(o.total_usd || 0);
@@ -501,7 +637,7 @@
   }
 
   function setTab(t, filter) {
-    tab = t;
+    tab = t; openAd = null; if (location.hash.indexOf('#ad=') === 0) history.replaceState(null, '', '#' + t);
     U.$$('#tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'); });
     U.$('#status-filter').innerHTML = STATUS[t].map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('');
     if (filter != null) U.$('#status-filter').value = filter;
@@ -556,6 +692,7 @@
     a.download = 'airmileshk-market-' + tab + '-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
   };
   var start = location.hash.replace('#', ''), mapped = OLD_TABS[start];
-  if (STATUS[start]) setTab(start); else if (mapped) setTab(mapped[0], mapped[1]); else setTab('todo');
+  if (start.indexOf('ad=') === 0) { setTab('ads'); openAd = start.slice(3); }
+  else if (STATUS[start]) setTab(start); else if (mapped) setTab(mapped[0], mapped[1]); else setTab('todo');
   load();
 })();
