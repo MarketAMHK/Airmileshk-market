@@ -1,16 +1,16 @@
-// Admin: 4 tabs. To do (everything waiting for you), Deals (every buyer offer), Ads (every ad), People.
+// Admin. Home = one screen: every ad as a row, the ones that need you on top. Click a row to open
+// everything for that ad in place: seller, every buyer offer, margin, seller history, notes, actions.
 // Every buyer offer is made to AirMilesHK; Eran agrees his own (lower) price with the seller.
 (async function () {
   var ctx = await App.start({ page: 'admin', auth: 'admin' });
-  var d, tab = 'todo', rowsForCsv = [], openAd = null;
+  var d, tab = 'home', rowsForCsv = [], openAd = null;
   var STATUS = {
-    todo: [['', 'Everything'], ['deals', 'Deals to arrange'], ['offers', 'New offers'], ['approve', 'Ads to approve'], ['check', 'Sellers to check'], ['agree', 'Agreements not signed']],
-    deals: [['', 'All deals'], ['yours', 'Waiting for you'], ['open', 'Waiting for buyer'], ['accepted', 'Agreed: arrange payment'], ['completed', 'Completed'], ['closed', 'Declined / withdrawn / cancelled']],
+    home: [['', 'All ads'], ['removed', 'Include removed ads']],
     ads: [['live', 'Live'], ['pending', 'Waiting approval'], ['under_offer', 'Under offer'], ['sold', 'Sold'], ['paused', 'Paused'], ['removed', 'Removed'], ['check', 'Phone-only: check due'], ['unsigned', 'Agreement sent, not signed'], ['', 'All ads']],
     agreements: [['', 'All agreements'], ['signed', 'Signed'], ['pending', 'Sent, not signed yet']],
     people: [['', 'All members'], ['seller', 'Sellers'], ['buyer', 'Buyers'], ['brokers', 'Broker alert subscribers'], ['suspended', 'Suspended'], ['admin', 'Admins']]
   };
-  var OLD_TABS = { approve: ['todo', 'approve'], check: ['ads', 'check'], brokers: ['people', 'brokers'], listings: ['ads', ''], members: ['people', ''], agreements: ['agreements', ''], quotes: ['ads', ''], activity: ['deals', ''] };
+  var OLD_TABS = { todo: ['home', ''], deals: ['home', ''], approve: ['home', ''], check: ['ads', 'check'], brokers: ['people', 'brokers'], listings: ['ads', ''], members: ['people', ''], quotes: ['ads', ''], activity: ['home', ''] };
   var SITE = 'https://market.airmileshk.com';
   var HIDE_KEY = 'amhk_admin_hidden', MARGIN_KEY = 'amhk_margin';
   function hidden() { try { return JSON.parse(localStorage.getItem(HIDE_KEY) || '{}'); } catch (e) { return {}; } }
@@ -89,6 +89,14 @@
     }).join('') + '</ol></details>';
   }
   function offerStatus(o) { return o.status === 'open' ? (o.awaiting === o.buyer_id ? '<span class="chip">Waiting for buyer</span>' : '<span class="chip gold">Waiting for you</span>') : U.statusChip(o.status); }
+  // Internal notes on one buyer offer (only admins see them).
+  function noteBox(o) {
+    var notes = (d.adNotes || []).filter(function (n) { return n.offer_id === o.id && n.kind === 'note'; });
+    return '<div class="margin-box"><strong>Internal notes</strong> <span class="muted" style="font-size:.78rem">only you see these</span>' +
+      notes.map(function (n) { return '<div style="font-size:.84rem;margin-top:6px">• ' + U.esc(n.message) + ' <span class="muted">· ' + U.ago(n.created_at) + '</span></div>'; }).join('') +
+      '<div class="mrow" style="margin-top:8px"><input class="f-input" data-onote-in="' + o.id + '" placeholder="e.g. Spoke to buyer, will pay Friday" style="flex:1;min-width:200px;padding:7px 10px">' +
+      '<button class="btn ol sm" data-onote="' + o.id + '">Save note</button></div></div>';
+  }
   function quickNoteBtns(o) {
     return '<button class="btn ol sm" data-qnote="seller_yes" data-o="' + o.id + '">Seller agreed</button><button class="btn ol sm" data-qnote="seller_no" data-o="' + o.id + '">Seller said no</button>';
   }
@@ -96,7 +104,8 @@
     var so = lastSellerOffer(l.id, o.created_at);
     return card('check', '', U.esc(U.kindLabel[o.kind] || 'Offer') + ' · ' + money(o.total_usd) + ' ' + offerStatus(o), offerRef(o), o.updated_at,
       whoGrid([['Buyer offered', '<strong>' + money(o.total_usd) + '</strong>' + (o.quantity ? '<br>' + U.num(o.quantity) + ' ' + unitOf(l) : '')], ['Buyer', contactHtml(buyerOf(o))],
-        ['Seller was offered', so ? priceText(so) + '<br><span class="muted">' + U.ago(so.created_at) + '</span>' : '<span class="muted">—</span>']]) + sellerAnswer(o) + historyHtml(o, false),
+        ['Seller was offered', so ? priceText(so) + '<br><span class="muted">' + U.ago(so.created_at) + '</span>' : '<span class="muted">—</span>']]) + sellerAnswer(o) + historyHtml(o, false) +
+        ((d.adNotes || []).some(function (n) { return n.offer_id === o.id && n.kind === 'note'; }) ? noteBox(o) : ''),
       '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Open</a>');
   }
 
@@ -117,14 +126,16 @@
       : (l.status === 'active' ? '<button class="btn ol sm" data-l="' + l.id + '" data-st="paused">Pause</button>' : l.status === 'paused' ? '<button class="btn sm" data-l="' + l.id + '" data-st="active">Make live</button>' : '') +
         '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed">Remove</button>';
 
-    var html = '<div class="actions mb"><a href="#" class="btn ol sm" data-adback>← Back to the list</a></div>';
-    html += '<div class="tcard" style="border-left-color:var(--navy)"><div class="tt"><div><strong style="font-size:1.25rem">' + U.esc(l.programme) + ' · ' + U.num(l.balance) + ' ' + unit + '</strong><span class="ref">' + listRef(l) + '</span> ' + U.statusChip(l.status) + '</div>' +
+    var html = '';
+    html += '<div class="tcard" style="border-left-color:var(--navy)"><div class="tt"><div><strong>The ad and the seller</strong> ' + U.statusChip(l.status) + '</div>' +
       '<span class="when">Listed ' + U.date(l.created_at) + (l.managed ? ' · Private seller' : ' · Member ad') + '</span></div>' +
       whoGrid([['Seller', contactHtml(c, { waNote: true })], ['Seller asked', U.esc(asked) + (l.elite_status ? '<br>Status: ' + U.esc(l.elite_status) : '') + (opts ? '<br><span class="muted">' + U.esc(opts) + '</span>' : '')],
         ['Still available?', (l.confirmed_at ? 'Confirmed ' + U.ago(l.confirmed_at) : '<span class="muted">Never confirmed</span>') + (saleSel ? '<div style="margin-top:6px">' + saleSel + '</div>' : '')]]) +
       ((q && q.notes) || l.notes ? '<div class="note mb" style="font-size:.82rem">Seller\'s notes: ' + U.esc((q && q.notes) || l.notes) + '</div>' : '') +
       '<div class="actions">' + (waS ? '<a class="btn wa sm" target="_blank" rel="noopener" href="' + waS + '">WhatsApp seller</a>' : '') +
         (c.email ? '<a class="btn ol sm" href="mailto:' + U.esc(c.email) + '?subject=' + encodeURIComponent('Your ' + l.programme + ' (' + listRef(l) + ')') + '">Email seller</a>' : '') +
+        (d.checkDue.indexOf(l) >= 0 ? '<button class="btn sm" data-confirm="' + l.id + '">Still available</button>' : '') +
+        (l.sale_state !== 'sold' ? '<button class="btn danger sm" data-sold="' + l.id + '">Sold</button>' : '') +
         agreeBtn(q) + '<a class="btn ol sm" href="' + U.listingUrl(l.id) + '" target="_blank">Public ad ↗</a>' + stBtns + '</div></div>';
 
     // Buyer offers
@@ -176,10 +187,72 @@
     return html;
   }
   function openAdFile(id) {
+    if (tab !== 'home') setTab('home');
+    if (STATUS.home && d && d.lById[id] && d.lById[id].status === 'removed') U.$('#status-filter').value = 'removed';
     openAd = id; history.replaceState(null, '', '#ad=' + id); render();
-    var t = U.$('#tabs'); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
+    var el = document.getElementById('ad-' + id); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
   }
-  function closeAdFile() { openAd = null; history.replaceState(null, '', '#' + tab); render(); }
+  function closeAdFile() { openAd = null; history.replaceState(null, '', '#home'); render(); }
+
+  /* ── Home: every ad as one row, the ones that need you first ── */
+  function needsList() {
+    var m = {}, order = { deals: 0, offers: 1, approve: 2, check: 3, agree: 4 };
+    d.todo.forEach(function (it) {
+      var l = it.l && it.l.id ? it.l : it.q ? d.listings.find(function (x) { return x.quote_id === it.q.id; }) || null : null;
+      var key = l ? l.id : 'q:' + it.q.id;
+      var e = m[key] || (m[key] = { key: key, l: l, n: { deals: 0, offers: 0, approve: 0, check: 0, agree: 0 }, at: '', pri: 9, items: [] });
+      e.n[it.g]++; e.items.push(it); if ((it.at || '') > e.at) e.at = it.at || ''; e.pri = Math.min(e.pri, order[it.g]);
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.pri - b.pri || (a.at < b.at ? 1 : -1); });
+  }
+  function adRow(l, n) {
+    var open = openAd === l.id, c = contactOf(l), unit = unitOf(l);
+    var offers = d.offers.filter(function (o) { return o.listing_id === l.id; });
+    var waiting = offers.filter(function (o) { return o.status === 'open' && o.awaiting !== o.buyer_id; });
+    var best = waiting.slice().sort(function (a, b) { return Number(b.total_usd) - Number(a.total_usd); })[0];
+    var badges = [];
+    if (n) {
+      if (n.deals) badges.push(['green', n.deals === 1 ? 'Deal agreed: arrange payment' : n.deals + ' deals to arrange']);
+      if (n.offers) badges.push(['gold', n.offers + ' offer' + (n.offers === 1 ? '' : 's') + ' waiting for you']);
+      if (n.approve) badges.push(['navy', 'New ad: approve?']);
+      if (n.check) badges.push(['', 'Ask seller: still available?']);
+      if (n.agree) badges.push(['', 'Agreement not signed']);
+    }
+    if (l.status !== 'active' && l.status !== 'pending') badges.push(['grey', l.status === 'paused' ? 'Paused' : 'Removed']);
+    if (l.sale_state === 'sold') badges.push(['red', 'Sold']); else if (l.sale_state === 'under_offer') badges.push(['', 'Under offer']);
+    var sub = '<span>Seller: <strong>' + U.esc(c.name || '—') + '</strong>' + (c.phone ? ' · ' + U.esc(c.phone) : c.email ? ' · ' + U.esc(c.email) : '') + '</span>';
+    if (best) { var so = lastSellerOffer(l.id, best.created_at); sub += '<span>Best offer <strong>' + money(best.total_usd) + '</strong> from ' + U.esc(buyerOf(best).name || 'buyer') + (so ? ' · you offered seller ' + priceText(so) : ' · seller not asked yet') + '</span>'; }
+    else if (offers.length) sub += '<span>' + offers.length + ' offer' + (offers.length === 1 ? '' : 's') + ' so far</span>';
+    var quick = n && n.approve ? approveBtns(l) : '';
+    return '<div class="arow' + (open ? ' open' : '') + '" id="ad-' + l.id + '">' +
+      '<div class="arow-h" data-toggle="' + l.id + '"><div class="arow-t"><div><strong>' + U.esc(l.programme || '?') + ' · ' + U.num(l.balance) + ' ' + unit + '</strong><span class="ref">' + listRef(l) + '</span>' +
+        badges.map(function (b) { return ' <span class="chip ' + b[0] + '">' + b[1] + '</span>'; }).join('') + '</div><div class="arow-s">' + sub + '</div></div>' +
+        '<div class="arow-go">' + quick + '<span class="btn ' + (open ? 'ol' : '') + ' sm">' + (open ? 'Close' : 'Open') + '</span></div></div>' +
+      (open ? '<div class="arow-body">' + adFile(l) + '</div>' : '') + '</div>';
+  }
+  function renderHome(hit, st) {
+    var needs = needsList(), inNeeds = {};
+    var html = '';
+    needs = needs.filter(function (e) {
+      if (e.l) inNeeds[e.l.id] = 1;
+      var l = e.l || {}, c = e.l ? contactOf(l) : { name: e.items[0].q.name, phone: e.items[0].q.phone, email: e.items[0].q.email };
+      var buyers = e.l ? d.offers.filter(function (o) { return o.listing_id === l.id; }).map(function (o) { var b = buyerOf(o); return b.name + ' ' + b.email + ' ' + b.phone + ' ' + offerRef(o); }).join(' ') : '';
+      return hit(l.programme, e.items[0].q && e.items[0].q.programme, c.name, c.phone, c.email, e.l ? listRef(l) : '', buyers);
+    });
+    html += '<div class="todo-group"><h3>Needs you · ' + needs.length + '</h3>' + (needs.length ? needs.map(function (e) { return e.l ? adRow(e.l, e.n) : agreeCard(e.items[0]); }).join('')
+      : '<div class="todo-empty" style="padding:22px"><strong>All done 🎉</strong> Nothing is waiting for you.</div>') + '</div>';
+    var others = d.listings.filter(function (l) {
+      if (inNeeds[l.id]) return false;
+      if (l.status === 'removed' && st !== 'removed' && openAd !== l.id) return false;
+      var c = contactOf(l);
+      return hit(l.programme, c.name, c.phone, c.email, listRef(l), d.offers.filter(function (o) { return o.listing_id === l.id; }).map(function (o) { var b = buyerOf(o); return b.name + ' ' + b.email + ' ' + offerRef(o); }).join(' '));
+    }).sort(function (a, b) { return (a.sale_state === 'sold') - (b.sale_state === 'sold') || (a.created_at < b.created_at ? 1 : -1); });
+    html += '<div class="todo-group"><h3>All other ads · ' + others.length + '</h3>' + others.map(function (l) { return adRow(l, null); }).join('') + '</div>';
+    U.$('#cards').innerHTML = html;
+    rowsForCsv = [['ad', 'programme', 'balance', 'status', 'sale_state', 'seller', 'phone', 'email', 'offers']].concat(d.listings.map(function (l) {
+      var c = contactOf(l); return [listRef(l), l.programme, l.balance, l.status, l.sale_state || 'available', c.name, c.phone, c.email, d.offers.filter(function (o) { return o.listing_id === l.id; }).length];
+    }));
+  }
 
   async function load() {
     try { d = await API.adminData(); }
@@ -203,11 +276,11 @@
     var agreed = d.offers.filter(function (o) { return o.status === 'accepted'; }).length;
     var done = d.offers.filter(function (o) { return o.status === 'completed'; });
     U.$('#stats').innerHTML = [
-      [d.todo.length, 'Things to do'], [yours, 'Offers waiting for you'], [agreed, 'Deals to arrange'], [live, 'Live ads'],
+      [yours, 'Offers waiting for you'], [agreed, 'Deals to arrange'], [live, 'Live ads'],
       [U.usd(done.reduce(function (s, o) { return s + Number(o.total_usd || 0); }, 0)), 'Completed sales']
     ].map(function (s) { return '<div class="stat"><div class="v">' + s[0] + '</div><div class="k">' + s[1] + '</div></div>'; }).join('');
-    U.$('#c-todo').textContent = d.todo.length; U.$('#c-todo').classList.toggle('hot', d.todo.length > 0);
-    U.$('#c-deals').textContent = yours + agreed || d.offers.length; U.$('#c-deals').classList.toggle('hot', yours + agreed > 0);
+    var nNeed = needsList().length;
+    U.$('#c-home').textContent = nNeed || ''; U.$('#c-home').classList.toggle('hot', nNeed > 0);
     U.$('#c-ads').textContent = live; U.$('#c-people').textContent = d.profiles.length;
     U.$('#c-agreements').textContent = d.agreements.length + (d.agrPending.length ? ' +' + d.agrPending.length : '');
     render();
@@ -231,15 +304,13 @@
   }
   function offerCard(it) {
     var o = it.o, l = it.l, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), so = lastSellerOffer(l.id, o.created_at);
-    var last = d.events.filter(function (e) { return e.offer_id === o.id; })[0];
+    var last = d.events.filter(function (e) { return e.offer_id === o.id && e.actor_id === o.buyer_id; })[0];
     var countered = last && last.action === 'counter' && last.actor_id === o.buyer_id;
     var qty = o.quantity || l.balance, m = margin();
     var sellTotal = Math.floor(Number(o.total_usd || 0) * (1 - m / 100)), sellCpp = qty ? Math.floor(sellTotal / qty * 100 * 1000) / 1000 : null;
     var body = whoGrid([
       ['Buyer offers', '<strong>' + money(o.total_usd) + '</strong>' + (o.price_cpp ? ' · ' + U.cpp(o.price_cpp) + ' per ' + unit.replace(/s$/, '') : '') + (o.quantity ? '<br>' + U.num(o.quantity) + ' ' + unit : '') + (o.kind !== 'purchase' ? '<br>' + U.esc(U.kindLabel[o.kind] || o.kind) : '')],
-      ['Ad', adLine(l) + (l.managed ? '<br><span class="muted">Private seller</span>' : '')],
-      ['Buyer', contactHtml(b)],
-      ['Seller', contactHtml(s)]
+      ['Buyer', contactHtml(b)]
     ]) + (last && last.message ? '<div class="note mb" style="font-size:.82rem">Buyer wrote: “' + U.esc(last.message) + '”</div>' : '') +
       (o.booking_details ? '<div class="note mb" style="font-size:.82rem">Booking request: ' + U.esc(o.booking_details) + '</div>' : '') + historyHtml(o, false) +
       '<div class="margin-box" data-mbox="' + o.id + '"><div class="mrow"><strong>1. Offer the seller</strong> Your margin <input type="number" step="0.5" min="0" max="90" value="' + m + '" data-m> % →' +
@@ -247,10 +318,12 @@
         ' <span class="muted" data-mm>You keep ' + money(Number(o.total_usd || 0) - sellTotal) + '</span></div>' +
         '<div class="actions" style="margin-top:8px">' + (s.phone ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '">WhatsApp seller this offer</a>' : '') +
           (s.email ? '<a class="btn ol sm" href="#" data-sendmail="' + o.id + '">Email seller this offer</a>' : '') +
-          (!s.phone && !s.email ? '<span class="muted">No seller contact. Add one in Ads.</span>' : '') + '</div>' +
+          (!s.phone && !s.email ? '<span class="muted">No seller contact yet.</span>' + (l.quote_id && d.qById[l.quote_id] ? '<button class="btn ol sm" data-qphone="' + l.quote_id + '">Add seller phone</button>' : '') : '') + '</div>' +
         (so ? '<div class="muted" style="margin-top:6px;font-size:.8rem">Offered to seller: <strong>' + priceText(so) + '</strong> · ' + U.ago(so.created_at) + '</div>' : '') +
-        sellerAnswer(o) + '<div class="actions" style="margin-top:8px"><span class="muted" style="font-size:.8rem">Seller replied?</span>' + quickNoteBtns(o) + '</div></div>' +
-      '<div class="margin-box"><strong>2. When the seller says yes</strong>, answer the buyer:</div>';
+        sellerAnswer(o) + '<div class="actions" style="margin-top:8px"><span class="muted" style="font-size:.8rem">Seller replied?</span>' + quickNoteBtns(o) +
+          '<button class="btn danger sm" data-sold="' + l.id + '">Account is sold</button></div></div>' +
+      noteBox(o) +
+      '<div class="margin-box"><strong>2. Answer the buyer</strong> (after the seller says yes):</div>';
     var acts = '<button class="btn sm" data-respond="accept" data-o="' + o.id + '">Accept buyer ' + money(o.total_usd) + '</button>' +
       '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Counter the buyer</a>' +
       '<button class="btn danger sm" data-respond="decline" data-o="' + o.id + '">Decline</button>';
@@ -264,33 +337,14 @@
     var body = whoGrid([
       ['Buyer pays you', '<strong>' + money(o.total_usd) + '</strong>' + (o.quantity ? '<br>' + U.num(o.quantity) + ' ' + unit : '')],
       ['You pay the seller', so ? '<strong>' + priceText(so) + '</strong><br><span class="muted">You keep ' + (so.total_usd ? money(Number(o.total_usd) - Number(so.total_usd)) : '—') + '</span>' : '<span class="muted">No seller offer logged</span>'],
-      ['Buyer', contactHtml(b)],
-      ['Seller', contactHtml(s)],
-      ['Ad', adLine(l)]
-    ]);
+      ['Buyer', contactHtml(b)]
+    ]) + historyHtml(o, false) + noteBox(o);
     var acts = (waB ? '<a class="btn wa sm" target="_blank" rel="noopener" href="' + waB + '">WhatsApp buyer: payment</a>' : '<span class="chip grey">Buyer has no WhatsApp</span>') +
       (waS ? '<a class="btn wa sm" target="_blank" rel="noopener" href="' + waS + '">WhatsApp seller</a>' : '') + agreeBtn(q) +
       '<button class="btn sm" data-dealst="completed" data-o="' + o.id + '">Mark completed</button>' +
       '<button class="btn danger sm" data-dealst="cancelled" data-o="' + o.id + '">Cancel deal</button>' +
       '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Open</a>';
     return card('money', '', 'Deal agreed, arrange payment: ' + U.esc(l.programme || '?') + ' · ' + money(o.total_usd), offerRef(o), o.updated_at, body, acts);
-  }
-  function approveCard(it) {
-    var l = it.l, q = l.quote_id ? d.qById[l.quote_id] : null, unit = unitOf(l);
-    var asked = !q ? '—' : (q.price_mode === 'fixed' ? (q.price_cpp ? U.cpp(q.price_cpp) + ' per ' + unit.replace(/s$/, '') : q.whole_price_usd ? money(q.whole_price_usd) + ' whole account' : 'Fixed price') : 'Open to offers');
-    return card('', '', 'Approve ad: ' + U.esc(l.programme) + ' · ' + U.num(l.balance) + ' ' + unit, listRef(l), l.created_at,
-      whoGrid([['Seller asked', U.esc(asked) + (q && q.notes ? '<br><span class="muted">' + U.esc(q.notes) + '</span>' : '')], ['Seller', contactHtml(contactOf(l), { waNote: true })]]),
-      approveBtns(l) + '<a class="btn ol sm" href="' + U.listingUrl(l.id) + '" target="_blank">View ad</a>');
-  }
-  function checkCard(it) {
-    var l = it.l, c = contactOf(l), unit = unitOf(l);
-    var wa = waLink(c.phone, 'Hi ' + firstName(c.name) + ', this is AirMilesHK. Is your ' + U.num(l.balance) + ' ' + l.programme + ' ' + unit + ' still available for sale' + (c.ref ? ' (ref ' + c.ref + ')' : '') + '? Please reply: still available / sold / no longer selling. Thank you!');
-    return card('check', it.key, 'Still available? ' + U.esc(l.programme) + ' · ' + U.num(l.balance) + ' ' + unit, listRef(l), null,
-      whoGrid([['Seller (phone only)', contactHtml(c)], ['Last confirmed', l.confirmed_at ? U.ago(l.confirmed_at) : 'Never · listed ' + U.ago(l.created_at)]]),
-      (wa ? '<a class="btn wa sm" target="_blank" rel="noopener" href="' + wa + '">Ask on WhatsApp</a>' : '') +
-      '<button class="btn sm" data-confirm="' + l.id + '">Still available</button>' +
-      '<button class="btn ol sm" data-sale="' + l.id + '" data-v="sold">Sold</button>' +
-      '<button class="btn danger sm" data-l="' + l.id + '" data-st="removed" data-closed="1">Not selling</button>');
   }
   function agreeCard(it) {
     var q = it.q;
@@ -302,61 +356,10 @@
     if (!d) return;
     var q = U.$('#search').value.trim().toLowerCase(), st = U.$('#status-filter').value, head, body, rows;
     function hit() { return !q || Array.prototype.join.call(arguments, ' ').toLowerCase().indexOf(q) >= 0; }
-    U.$('#filter-bar').classList.toggle('hide', !!openAd);
-    if (openAd) {
-      U.$('#cards').classList.remove('hide'); U.$('#tbl-wrap').classList.add('hide');
-      U.$('#cards').innerHTML = adFile(d.lById[openAd]); wire([]); return;
-    }
-    U.$('#cards').classList.toggle('hide', tab !== 'todo'); U.$('#tbl-wrap').classList.toggle('hide', tab === 'todo');
+    U.$('#cards').classList.toggle('hide', tab !== 'home'); U.$('#tbl-wrap').classList.toggle('hide', tab === 'home');
+    if (tab === 'home') { renderHome(hit, st); wire([]); return; }
 
-    if (tab === 'todo') {
-      var groups = [['deals', 'Deals to arrange: collect payment, pay the seller', dealCard], ['offers', 'New offers: offer the seller, then answer the buyer', offerCard],
-        ['approve', 'Ads waiting for approval', approveCard], ['check', 'Phone-only sellers: still available?', checkCard], ['agree', 'Agreements sent but not signed (2+ days)', agreeCard]];
-      var html = '';
-      groups.forEach(function (g) {
-        if (st && st !== g[0]) return;
-        var list = d.todo.filter(function (it) {
-          if (it.g !== g[0]) return false;
-          var l = it.l || {}, c = it.l ? contactOf(l) : { name: it.q.name, phone: it.q.phone, email: it.q.email }, b = it.o ? buyerOf(it.o) : {};
-          return hit(l.programme, it.q && it.q.programme, c.name, c.phone, c.email, b.name, b.email, b.phone, it.o ? offerRef(it.o) : '', it.l ? listRef(l) : '');
-        }).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
-        if (!list.length) return;
-        html += '<div class="todo-group"><h3>' + g[1] + ' · ' + list.length + (g[0] === 'approve' && list.length > 1 ? ' <button class="btn sm" type="button" id="approve-all" style="margin-left:8px">Approve all ' + list.length + '</button>' : '') + '</h3>' +
-          list.map(g[2]).join('') + '</div>';
-        if (g[0] === 'approve') rows = list.map(function (it) { return it.l; });
-      });
-      U.$('#cards').innerHTML = html || '<div class="todo-empty"><h3>All done 🎉</h3><p>Nothing is waiting for you right now.</p></div>';
-      rowsForCsv = [['type', 'when', 'programme', 'ref']].concat(d.todo.map(function (it) { return [it.g, it.at, (it.l || it.q || {}).programme, it.o ? offerRef(it.o) : it.l ? listRef(it.l) : quoteRef(it.q)]; }));
-      wire(rows || []);
-      return;
-    }
-
-    if (tab === 'deals') {
-      rows = d.offers.filter(function (o) {
-        if (st === 'yours' && !(o.status === 'open' && o.awaiting !== o.buyer_id)) return false;
-        if (st === 'open' && !(o.status === 'open' && o.awaiting === o.buyer_id)) return false;
-        if ((st === 'accepted' || st === 'completed') && o.status !== st) return false;
-        if (st === 'closed' && ['declined', 'withdrawn', 'cancelled'].indexOf(o.status) < 0) return false;
-        var l = d.lById[o.listing_id] || {}, b = buyerOf(o), s = contactOf(l);
-        return hit(offerRef(o), listRef(l), l.programme, b.name, b.nick, b.email, b.phone, s.name, s.phone, s.email);
-      });
-      head = ['Offer', 'Ad', 'Buyer', 'Seller', 'Buyer pays', 'Seller gets', 'Status', ''];
-      body = rows.map(function (o) {
-        var l = d.lById[o.listing_id] || {}, so = lastSellerOffer(l.id, o.created_at), unit = unitOf(l);
-        var stLabel = offerStatus(o) + sellerAnswer(o), tl = historyHtml(o, false);
-        return '<tr><td><strong style="font-family:JetBrains Mono,monospace">' + offerRef(o) + '</strong><div class="muted" style="font-size:.75rem">' + U.date(o.created_at) + '</div>' + tl + '</td>' +
-          '<td>' + adLine(l) + (o.quantity ? '<div class="muted" style="font-size:.78rem">Wants ' + U.num(o.quantity) + ' ' + unit + '</div>' : '') + '</td>' +
-          '<td style="font-size:.82rem">' + contactHtml(buyerOf(o)) + '</td><td style="font-size:.82rem">' + contactHtml(contactOf(l)) + '</td>' +
-          '<td><strong>' + money(o.total_usd) + '</strong>' + (o.price_cpp ? '<div class="muted" style="font-size:.75rem">' + U.cpp(o.price_cpp) + '</div>' : '') + '</td>' +
-          '<td>' + (so ? priceText(so) + (so.total_usd ? '<div class="muted" style="font-size:.75rem">margin ' + money(Number(o.total_usd) - Number(so.total_usd)) + '</div>' : '') : '<span class="muted">—</span>') + '</td>' +
-          '<td>' + stLabel + '</td><td><a href="/deal.html?id=' + o.id + '">Open →</a></td></tr>';
-      });
-      rowsForCsv = [['offer', 'created', 'status', 'ad', 'programme', 'quantity', 'buyer', 'buyer_email', 'buyer_whatsapp', 'seller', 'seller_phone', 'seller_email', 'buyer_total', 'seller_total']].concat(rows.map(function (o) {
-        var l = d.lById[o.listing_id] || {}, b = buyerOf(o), s = contactOf(l), so = lastSellerOffer(l.id, o.created_at);
-        return [offerRef(o), o.created_at, o.status, listRef(l), l.programme, o.quantity, b.name, b.email, b.phone, s.name, s.phone, s.email, o.total_usd, so ? so.total_usd : ''];
-      }));
-
-    } else if (tab === 'agreements') {
+    if (tab === 'agreements') {
       var signedRows = st === 'pending' ? [] : d.agreements.filter(function (a) { return hit(a.full_name, a.phone, a.email, a.programme, a.ref, a.account_number); })
         .map(function (a) { return { at: a.created_at, a: a }; });
       var pendRows = st === 'signed' ? [] : d.agrPending.filter(function (x) { return hit(x.name, x.phone, x.email, x.programme, quoteRef(x)); })
@@ -481,10 +484,30 @@
     catch (e) { U.toast('Offer sent, but not saved: ' + e.message, true); }
   }
   function wire(rows) {
-    var root = tab === 'todo' || openAd ? U.$('#cards') : U.$('#tbl');
+    var root = tab === 'home' ? U.$('#cards') : U.$('#tbl');
     function $$(s) { return U.$$(s, root); }
     $$('[data-adfile]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); openAdFile(a.dataset.adfile); }; });
-    $$('[data-adback]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); closeAdFile(); }; });
+    $$('[data-toggle]').forEach(function (h) {
+      h.onclick = function (e) { if (e.target.closest('a,button,select,input,textarea')) return; if (openAd === h.dataset.toggle) closeAdFile(); else openAdFile(h.dataset.toggle); };
+    });
+    $$('[data-sold]').forEach(function (b) {
+      b.onclick = async function () {
+        var l = d.lById[b.dataset.sold], n = d.offers.filter(function (o) { return o.listing_id === l.id && o.status === 'open'; }).length;
+        if (!confirm('Mark ' + l.programme + ' ' + U.num(l.balance) + ' as SOLD?' + (n ? '\n\n' + n + ' open offer' + (n === 1 ? '' : 's') + ' will be declined and each buyer is told the account has been sold.' : ''))) return;
+        U.btnBusy(b, true, '…');
+        try { var k = await API.adminMarkSold(l.id, ''); U.toast('Marked sold' + (k ? ' · ' + k + ' offer' + (k === 1 ? '' : 's') + ' declined' : '')); load(); }
+        catch (e) { U.toast(e.message, true); U.btnBusy(b, false); }
+      };
+    });
+    $$('[data-onote]').forEach(function (b) {
+      b.onclick = async function () {
+        var o = d.oById[b.dataset.onote], inp = U.$('[data-onote-in="' + o.id + '"]', root), msg = inp ? inp.value.trim() : '';
+        if (!msg) return U.toast('Write the note first.', true);
+        U.btnBusy(b, true, '…');
+        try { await API.adminAddAdNote({ listing_id: o.listing_id, kind: 'note', offer_id: o.id, message: msg }); U.toast('Note saved'); load(); }
+        catch (e) { U.toast(e.message, true); U.btnBusy(b, false); }
+      };
+    });
     $$('[data-qnote]').forEach(function (b) {
       b.onclick = async function () {
         var o = d.oById[b.dataset.o], kind = b.dataset.qnote, box = U.$('[data-mbox="' + o.id + '"]'), so = lastSellerOffer(o.listing_id, o.created_at);
@@ -545,7 +568,7 @@
         catch (e) { U.toast(e.message, true); }
       };
     });
-    $$('[data-hide]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); hide(a.dataset.hide); d.todo = buildTodo(); U.$('#c-todo').textContent = d.todo.length; render(); }; });
+    $$('[data-hide]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); hide(a.dataset.hide); d.todo = buildTodo(); render(); }; });
     $$('a[data-agree]').forEach(function (a) {
       a.addEventListener('click', function () { API.adminMarkAgreementSent(a.dataset.agree).then(function () { var q = d.qById[a.dataset.agree]; if (q) q.agreement_sent_at = new Date().toISOString(); }).catch(function () {}); });
     });
@@ -637,7 +660,8 @@
   }
 
   function setTab(t, filter) {
-    tab = t; openAd = null; if (location.hash.indexOf('#ad=') === 0) history.replaceState(null, '', '#' + t);
+    tab = t; openAd = null; history.replaceState(null, '', '#' + t);
+    U.$('#status-filter').classList.toggle('hide', t === 'home');
     U.$$('#tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'); });
     U.$('#status-filter').innerHTML = STATUS[t].map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('');
     if (filter != null) U.$('#status-filter').value = filter;
@@ -692,7 +716,8 @@
     a.download = 'airmileshk-market-' + tab + '-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
   };
   var start = location.hash.replace('#', ''), mapped = OLD_TABS[start];
-  if (start.indexOf('ad=') === 0) { setTab('ads'); openAd = start.slice(3); }
-  else if (STATUS[start]) setTab(start); else if (mapped) setTab(mapped[0], mapped[1]); else setTab('todo');
-  load();
+  var startAd = start.indexOf('ad=') === 0 ? start.slice(3) : null;
+  if (STATUS[start]) setTab(start); else if (mapped) setTab(mapped[0], mapped[1]); else setTab('home');
+  await load();
+  if (startAd) openAdFile(startAd);
 })();

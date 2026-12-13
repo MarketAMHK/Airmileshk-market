@@ -55,7 +55,7 @@
     else if (o.status === 'accepted') {
       box.innerHTML = '<h3>Deal agreed 🎉</h3><p style="font-size:.9rem">AirMilesHK will contact you both on WhatsApp to arrange the next step.</p>' +
         '<div class="note gold">' + (role === 'buyer' ? '<strong>Buyer:</strong> pay AirMilesHK only — never send money to anyone else. Ref ' + ref + '.'
-          : '<strong>Next:</strong> collect payment from the buyer, then agree the price with the seller and ask them to deliver. Use <a class="lnk" href="/admin.html">Admin → To do</a>.') + '</div>' + (role === 'buyer' ? waBtn : '');
+          : '<strong>Next:</strong> collect payment from the buyer, then agree the price with the seller and ask them to deliver. Use <a class="lnk" href="/admin.html#ad=' + o.listing_id + '">the ad file in Admin</a>.') + '</div>' + (role === 'buyer' ? waBtn : '');
     } else if (o.status === 'completed') {
       box.innerHTML = '<h3>Completed</h3><p style="font-size:.9rem;margin:0">This deal is complete. Thank you for trading on the AirMilesHK Marketplace.</p>';
     } else if (o.status !== 'open') {
@@ -113,8 +113,24 @@
     try {
       var d = await API.adminData();
       var who = function (uid) { var p = d.profiles.find(function (x) { return x.id === uid; }); return p ? U.esc(p.full_name || p.display_name) + ' · ' + U.esc(p.email || '') + (p.whatsapp ? ' · <a class="lnk" target="_blank" rel="noopener" href="https://wa.me/' + p.whatsapp.replace(/\D/g, '') + '">' + U.esc(p.whatsapp) + '</a>' : '') : '?'; };
-      U.$('#a-buyer').innerHTML = who(o.buyer_id); U.$('#a-seller').innerHTML = who(o.seller_id);
+      U.$('#a-buyer').innerHTML = who(o.buyer_id);
+      // The real seller of the ad (private-seller contact or the member), not AirMilesHK.
+      var l = d.listings.find(function (x) { return x.id === o.listing_id; }) || {};
+      var q = l.quote_id ? (d.quotes || []).find(function (x) { return x.id === l.quote_id; }) : null;
+      var sp = d.profiles.find(function (x) { return x.id === l.seller_id; }) || {};
+      var sName = q && (l.managed || !sp.email) ? q.name : (sp.full_name || sp.display_name), sPhone = q && (l.managed || !sp.email) ? q.phone : sp.whatsapp, sMail = q && (l.managed || !sp.email) ? q.email : sp.email;
+      var n = String(sPhone || '').replace(/\D/g, '');
+      U.$('#a-seller').innerHTML = U.esc(sName || '—') + (sMail ? ' · ' + U.esc(sMail) : '') + (sPhone ? ' · ' + (n.length >= 7 ? '<a class="lnk" target="_blank" rel="noopener" href="https://wa.me/' + n + '">' + U.esc(sPhone) + '</a>' : U.esc(sPhone)) : '');
     } catch (e) { /* ignore */ }
+    U.$('#a-adfile').href = '/admin.html#ad=' + o.listing_id;
+    U.$('#a-sold').onclick = async function () {
+      var b = this;
+      if (!confirm('Mark this account as SOLD?\n\nEvery open offer on this ad is declined and each buyer is told it has been sold.')) return;
+      U.btnBusy(b, true);
+      try { var n2 = await API.adminMarkSold(o.listing_id, U.$('#a-note').value.trim()); U.$('#a-note').value = ''; U.toast('Marked sold' + (n2 ? ' · ' + n2 + ' offer' + (n2 === 1 ? '' : 's') + ' declined' : '')); await load(); }
+      catch (e) { U.toast(e.message, true); }
+      U.btnBusy(b, false);
+    };
     U.$$('[data-admin]').forEach(function (b) {
       b.onclick = async function () {
         if (!confirm('Set this deal to "' + b.dataset.admin + '"?')) return;

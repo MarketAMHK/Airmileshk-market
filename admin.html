@@ -22,6 +22,16 @@
 .margin-box .mrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .todo-empty{text-align:center;padding:40px 10px;color:var(--t3)}
 details.tl summary{cursor:pointer;color:var(--navy);font-size:.8rem}details.tl ol{margin:8px 0 0;padding-left:18px;font-size:.8rem}
+.arow{background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.arow.open{border-color:var(--navy);box-shadow:0 6px 24px rgba(10,30,70,.08)}
+.arow-h{display:flex;gap:14px;justify-content:space-between;align-items:center;padding:14px 18px;cursor:pointer}
+.arow-h:hover{background:var(--page)}
+.arow-t strong{color:var(--navy)}.arow-t .ref{font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--t3);margin:0 6px}
+.arow-s{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.82rem;color:var(--t2);margin-top:5px}
+.arow-go{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.arow-body{padding:4px 18px 18px;background:var(--page);border-top:1px solid var(--border)}
+.arow-body .tcard{margin-top:12px}
+@media (max-width:640px){.arow-h{flex-direction:column;align-items:flex-start}}
 </style>
 </head><body>
 <div id="hk-header"></div>
@@ -29,7 +39,7 @@ details.tl summary{cursor:pointer;color:var(--navy);font-size:.8rem}details.tl o
 <section class="page-hero"><div class="W">
   <div class="ey">Admin</div>
   <h1>Marketplace <em>overview</em></h1>
-  <p class="hs">Every buyer offer comes to you. Start with the To do tab: it lists everything waiting for you, with names, numbers and buttons.</p>
+  <p class="hs">Everything is on Home. Ads that need you are on top. Click an ad to see the seller, every buyer offer and the full history, and to do everything from there.</p>
 </div></section>
 <section class="sec"><div class="W">
   <div class="actions mb"><button class="btn" type="button" id="new-ad-btn">+ Create ad</button><a class="btn ol" href="/share-list.html">Share list with brokers</a><a class="btn ol" href="/brokers" target="_blank">Broker sign-up page</a></div>
@@ -69,13 +79,12 @@ details.tl summary{cursor:pointer;color:var(--navy);font-size:.8rem}details.tl o
   </form>
   <div class="stats" id="stats"></div>
   <div class="tabs" role="tablist" id="tabs">
-    <button role="tab" data-tab="todo" aria-selected="true">To do <span class="count" id="c-todo"></span></button>
-    <button role="tab" data-tab="deals" aria-selected="false">Deals <span class="count" id="c-deals"></span></button>
-    <button role="tab" data-tab="ads" aria-selected="false">Ads <span class="count" id="c-ads"></span></button>
+    <button role="tab" data-tab="home" aria-selected="true">Home <span class="count" id="c-home"></span></button>
+    <button role="tab" data-tab="ads" aria-selected="false">Ads table <span class="count" id="c-ads"></span></button>
     <button role="tab" data-tab="agreements" aria-selected="false">Agreements <span class="count" id="c-agreements"></span></button>
     <button role="tab" data-tab="people" aria-selected="false">People <span class="count" id="c-people"></span></button>
   </div>
-  <div class="actions mb" id="filter-bar"><input class="f-input" id="search" placeholder="Search name, email, programme…" style="max-width:340px">
+  <div class="actions mb" id="filter-bar"><input class="f-input" id="search" placeholder="Search programme, seller, buyer, phone, AM-/OF- number…" style="max-width:420px">
     <select class="f-select" id="status-filter" style="max-width:220px"></select>
     <button class="btn ol sm" id="csv">Download CSV</button></div>
   <div id="cards" class="hide"></div>

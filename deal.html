@@ -30,8 +30,9 @@
       <div class="form-card" id="act-box"></div>
       <div class="form-card mt hide" id="admin-box">
         <h3>Admin</h3>
-        <p style="font-size:.85rem">Buyer: <strong id="a-buyer"></strong><br>Seller: <strong id="a-seller"></strong></p>
-        <div class="f-field"><label class="f-label" for="a-note">Note (shown to both members)</label><textarea class="f-text" id="a-note" style="min-height:70px"></textarea></div>
+        <p style="font-size:.85rem">Buyer: <strong id="a-buyer"></strong><br>Seller of the ad: <strong id="a-seller"></strong></p>
+        <div class="actions mb"><a class="btn sm" id="a-adfile" href="/admin.html">Open ad file</a><button class="btn danger sm" type="button" id="a-sold">Account sold: decline</button></div>
+        <div class="f-field"><label class="f-label" for="a-note">Note to the buyer (optional)</label><textarea class="f-text" id="a-note" style="min-height:70px"></textarea></div>
         <div class="actions">
           <button class="btn sm" data-admin="completed">Mark completed</button>
           <button class="btn danger sm" data-admin="cancelled">Cancel deal</button>
