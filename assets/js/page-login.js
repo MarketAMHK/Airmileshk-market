@@ -47,6 +47,7 @@
 
   U.$('#f-signup').onsubmit = async function (e) {
     e.preventDefault(); var btn = this.querySelector('[type=submit]');
+    if (!U.waOk(U.$('#su-wa').value)) { say(U.WA_BAD); return; }
     if (!U.$('#su-terms').checked) { say('Please accept the marketplace rules.'); return; }
     U.btnBusy(btn, true, 'Creating account…');
     try {

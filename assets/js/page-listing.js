@@ -197,6 +197,7 @@
   ocpp.oninput = function () { lastEdited = 'cpp'; recalc(); };
   ototal.oninput = function () { lastEdited = 'total'; recalc(); };
   syncKind();
+  var waBox = U.$('#of-wa'); if (waBox) waBox.innerHTML = U.waFieldHtml('of-wanum', ctx.profile && ctx.profile.whatsapp);
 
   U.$('#of').onsubmit = async function (e) {
     e.preventDefault();
@@ -210,8 +211,11 @@
       if (!p.quantity) { err.innerHTML = '<div class="note red mb">Enter how many ' + unit + ' you want.</div>'; return; }
       if (!p.total_usd && !p.price_cpp) { err.innerHTML = '<div class="note red mb">Enter your price.</div>'; return; }
     }
+    var wa = U.$('#of-wanum') ? U.$('#of-wanum').value.trim() : '';
+    if (!U.waOk(wa)) { err.innerHTML = '<div class="note red mb">' + U.WA_BAD + '</div>'; U.$('#of-wanum').focus(); return; }
     var btn = U.$('#of-send'); U.btnBusy(btn, true, 'Sending…');
-    try { var oid = await API.createOffer(p); location.href = 'deal.html?id=' + encodeURIComponent(oid) + '&sent=1'; }
+    try { if (!ctx.profile || ctx.profile.whatsapp !== wa) { await API.updateProfile({ whatsapp: wa }); if (ctx.profile) ctx.profile.whatsapp = wa; }
+      var oid = await API.createOffer(p); location.href = 'deal.html?id=' + encodeURIComponent(oid) + '&sent=1'; }
     catch (ex) { err.innerHTML = '<div class="note red mb">' + U.esc(ex.message) + '</div>'; U.btnBusy(btn, false); }
   };
 })();

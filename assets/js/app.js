@@ -277,6 +277,15 @@
     return { user: user, profile: profile };
   }
 
+  // WhatsApp is how AirMilesHK reaches every buyer and seller.
+  U.WA_NOTE = 'All offers and deals are handled only on WhatsApp. If this number is wrong or not on WhatsApp, we cannot reach you and your offer or ad will be removed.';
+  U.waOk = function (v) { var n = String(v || '').replace(/\D/g, ''); return /^\+?[\d\s().-]+$/.test(String(v || '').trim()) && n.length >= 8 && n.length <= 15; };
+  U.WA_BAD = 'Enter your WhatsApp number with country code, e.g. +852 9123 4567.';
+  U.waFieldHtml = function (id, val) {
+    return '<div class="f-field"><label class="f-label" for="' + id + '">Your WhatsApp number *</label>' +
+      '<input class="f-input" id="' + id + '" type="tel" autocomplete="tel" maxlength="40" placeholder="+852 9123 4567" value="' + U.esc(val || '') + '">' +
+      '<div class="note gold" style="margin-top:6px;font-size:.82rem">' + U.WA_NOTE + '</div></div>';
+  };
   window.U = U;
   window.App = { start: start };
 })();

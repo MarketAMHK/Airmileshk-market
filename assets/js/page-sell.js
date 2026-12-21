@@ -42,6 +42,7 @@
   U.$$('#lf input, #lf select').forEach(function (i) { i.addEventListener('input', sync); i.addEventListener('change', sync); });
   sync();
 
+  var lfWa = U.$('#lf-wa'); if (lfWa) lfWa.innerHTML = U.waFieldHtml('lf-wanum', ctx.profile && ctx.profile.whatsapp);
   U.$('#lf').onsubmit = async function (e) {
     e.preventDefault(); say('');
     var programme = f.prog.value === '__other' ? f.other.value.trim() : f.prog.value;
@@ -53,6 +54,8 @@
     if (minq && minq > balance) return say('Your minimum per deal is larger than your balance.');
     if (pm() === 'fixed' && !cpp && !wp) return say('Enter an asking price, or choose "Open to offers".');
     if (cpp && (cpp <= 0 || cpp >= 100)) return say('Price per mile should be in US cents, e.g. 1.25.');
+    var wa = U.$('#lf-wanum') ? U.$('#lf-wanum').value.trim() : '';
+    if (!U.waOk(wa)) return say(U.WA_BAD);
     if (/\+\d[\d\s-]{6,}\d|\b\d{8,}\b|[\w.]+@[\w-]+\.\w+|wa\.me|t\.me\//i.test(f.notes.value)) return say('Please remove phone numbers or emails from your notes — AirMilesHK handles contact.');
 
     var data = {
@@ -63,6 +66,7 @@
     };
     var btn = U.$('#save'); U.btnBusy(btn, true, 'Saving…');
     try {
+      if (!ctx.profile || ctx.profile.whatsapp !== wa) { await API.updateProfile({ whatsapp: wa }); if (ctx.profile) ctx.profile.whatsapp = wa; }
       var saved = await API.saveListing(data, id);
       location.href = U.listingUrl(saved.id) + '?saved=1';
     } catch (err) { say(U.esc(err.message)); U.btnBusy(btn, false); }

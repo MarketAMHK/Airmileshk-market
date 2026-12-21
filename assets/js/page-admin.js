@@ -3,7 +3,7 @@
 // Every buyer offer is made to AirMilesHK; Eran agrees his own (lower) price with the seller.
 (async function () {
   var ctx = await App.start({ page: 'admin', auth: 'admin' });
-  var d, tab = 'home', rowsForCsv = [], openAd = null;
+  var d, tab = 'home', rowsForCsv = [], openAd = null, openOffer = null;
   var STATUS = {
     home: [['', 'All ads'], ['removed', 'Include removed ads']],
     ads: [['live', 'Live'], ['pending', 'Waiting approval'], ['under_offer', 'Under offer'], ['sold', 'Sold'], ['paused', 'Paused'], ['removed', 'Removed'], ['check', 'Phone-only: check due'], ['unsigned', 'Agreement sent, not signed'], ['', 'All ads']],
@@ -142,7 +142,7 @@
     html += '<div class="todo-group" style="margin-top:26px"><h3>Buyer offers · ' + offers.length + '</h3>';
     html += offers.length ? offers.map(function (o) {
       var it = { o: o, l: l };
-      return o.status === 'accepted' ? dealCard(it) : o.status === 'open' && o.awaiting !== o.buyer_id ? offerCard(it) : pastOfferCard(o, l);
+      return o.status === 'accepted' ? dealCard(it) : o.status === 'open' && o.awaiting !== o.buyer_id ? '<div style="margin:14px 0 6px;font-weight:600;color:var(--navy)">' + offerRef(o) + ' · ' + money(o.total_usd) + ' ' + offerStatus(o) + '</div>' + offerCard(it) : pastOfferCard(o, l);
     }).join('') : '<div class="todo-empty" style="padding:18px">No offers on this ad yet.</div>';
     html += '</div>';
 
@@ -188,6 +188,7 @@
   }
   function openAdFile(id) {
     if (tab !== 'home') setTab('home');
+    openOffer = null;
     if (STATUS.home && d && d.lById[id] && d.lById[id].status === 'removed') U.$('#status-filter').value = 'removed';
     openAd = id; history.replaceState(null, '', '#ad=' + id); render();
     var el = document.getElementById('ad-' + id); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
@@ -239,8 +240,19 @@
       var buyers = e.l ? d.offers.filter(function (o) { return o.listing_id === l.id; }).map(function (o) { var b = buyerOf(o); return b.name + ' ' + b.email + ' ' + b.phone + ' ' + offerRef(o); }).join(' ') : '';
       return hit(l.programme, e.items[0].q && e.items[0].q.programme, c.name, c.phone, c.email, e.l ? listRef(l) : '', buyers);
     });
-    html += '<div class="todo-group"><h3>Needs you · ' + needs.length + '</h3>' + (needs.length ? needs.map(function (e) { return e.l ? adRow(e.l, e.n) : agreeCard(e.items[0]); }).join('')
-      : '<div class="todo-empty" style="padding:22px"><strong>All done 🎉</strong> Nothing is waiting for you.</div>') + '</div>';
+    // 1. Buyer offers waiting for you, and agreed deals: one line each.
+    var offs = d.offers.filter(function (o) {
+      if (!(o.status === 'accepted' || (o.status === 'open' && o.awaiting !== o.buyer_id))) return false;
+      var l = d.lById[o.listing_id] || {}, b = buyerOf(o), c = contactOf(l);
+      return hit(l.programme, b.name, b.email, b.phone, c.name, c.phone, c.email, offerRef(o), listRef(l));
+    }).sort(function (a, b) { return (a.status === 'accepted') - (b.status === 'accepted') || (a.updated_at < b.updated_at ? 1 : -1); });
+    html += '<div class="todo-group"><h3>Buyer offers · ' + offs.length + '</h3>' + (offs.length ? offs.map(offerRow).join('')
+      : '<div class="todo-empty" style="padding:18px">No buyer offers waiting for you.</div>') + '</div>';
+    // 2. Other things on ads (approve, still available?, agreements).
+    needs = needs.filter(function (e) { return e.n.approve || e.n.check || e.n.agree; });
+    html += '<div class="todo-group"><h3>Ads to look at · ' + needs.length + '</h3>' + (needs.length ? needs.map(function (e) { return e.l ? adRow(e.l, { approve: e.n.approve, check: e.n.check, agree: e.n.agree }) : agreeCard(e.items[0]); }).join('')
+      : '<div class="todo-empty" style="padding:18px">Nothing else to do.</div>') + '</div>';
+    inNeeds = {}; needs.forEach(function (e) { if (e.l) inNeeds[e.l.id] = 1; });
     var others = d.listings.filter(function (l) {
       if (inNeeds[l.id]) return false;
       if (l.status === 'removed' && st !== 'removed' && openAd !== l.id) return false;
@@ -302,32 +314,81 @@
     });
     return items;
   }
+  // Ready-made WhatsApp text to the buyer for one offer.
+  function buyerText(o, l) {
+    var b = buyerOf(o), unit = unitOf(l);
+    return 'Hi ' + firstName(b.name) + ', this is AirMilesHK about your offer ' + offerRef(o) + ': ' + money(o.total_usd) +
+      (o.quantity ? ' for ' + U.num(o.quantity) + ' ' + l.programme + ' ' + unit : ' for the ' + l.programme + ' account') +
+      '. We are checking with the seller now and will come back to you shortly.';
+  }
+  // What happened with this seller before: our earlier prices and their answers (newest first).
+  function sellerHistory(l) {
+    var items = [];
+    d.sellerOffers.filter(function (s) { return s.listing_id === l.id; }).forEach(function (s) {
+      items.push({ at: s.created_at, c: 'var(--gold)', t: 'You offered ' + priceText(s) + (s.message ? ' <span class="muted">(' + U.esc(s.message) + ')</span>' : '') });
+    });
+    notesFor(l.id).forEach(function (n) {
+      if (n.kind === 'note' && !/SOLD/.test(n.message)) return;
+      var c = n.kind === 'seller_yes' ? 'var(--green)' : n.kind === 'seller_no' ? 'var(--red)' : 'var(--navy)';
+      items.push({ at: n.created_at, c: c, t: '<strong>' + (NOTE_KIND[n.kind] || 'Note') + (n.total_usd ? ' ' + money(n.total_usd) : '') + '</strong>' + (n.message ? ': ' + U.esc(n.message) : '') });
+    });
+    if (!items.length) return '<div class="muted" style="font-size:.82rem">No earlier offers to this seller.</div>';
+    items.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    return '<ul style="list-style:none;padding:0;margin:0">' + items.slice(0, 8).map(function (x) {
+      return '<li style="font-size:.82rem;padding:3px 0 3px 10px;border-left:3px solid ' + x.c + ';margin-bottom:4px">' + x.t + ' <span class="muted">· ' + U.date(x.at) + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function waNum(phone) { var n = String(phone || '').replace(/\D/g, ''); return n.length >= 7 ? n : ''; }
+  function personBox(label, c, waAttr, waHref, waLabel, mailAttr, mailHref) {
+    var n = waNum(c.phone);
+    return '<div class="pbox"><span class="k">' + label + '</span><strong>' + U.esc(c.name || '—') + '</strong>' +
+      (n ? '<a class="pnum" ' + (waAttr || '') + ' href="' + (waHref || '#') + '"' + (waHref ? ' target="_blank" rel="noopener"' : '') + '>' + U.esc(c.phone) + '</a>' : '<div class="muted">No WhatsApp number</div>') +
+      (c.email ? '<div style="font-size:.8rem"><a href="mailto:' + U.esc(c.email) + '">' + U.esc(c.email) + '</a></div>' : '') +
+      (n ? '<a class="btn wa sm" style="margin-top:8px" ' + (waAttr || '') + ' href="' + (waHref || '#') + '"' + (waHref ? ' target="_blank" rel="noopener"' : '') + '>' + waLabel + '</a>' : '') +
+      (!n && c.email ? '<a class="btn ol sm" style="margin-top:8px" ' + (mailAttr || '') + ' href="' + (mailHref || '#') + '">Email ' + label.toLowerCase() + '</a>' : '') + '</div>';
+  }
   function offerCard(it) {
-    var o = it.o, l = it.l, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), so = lastSellerOffer(l.id, o.created_at);
+    var o = it.o, l = it.l, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), one = unit.replace(/s$/, ''), so = lastSellerOffer(l.id, o.created_at);
     var last = d.events.filter(function (e) { return e.offer_id === o.id && e.actor_id === o.buyer_id; })[0];
-    var countered = last && last.action === 'counter' && last.actor_id === o.buyer_id;
     var qty = o.quantity || l.balance, m = margin();
     var sellTotal = Math.floor(Number(o.total_usd || 0) * (1 - m / 100)), sellCpp = qty ? Math.floor(sellTotal / qty * 100 * 1000) / 1000 : null;
-    var body = whoGrid([
-      ['Buyer offers', '<strong>' + money(o.total_usd) + '</strong>' + (o.price_cpp ? ' · ' + U.cpp(o.price_cpp) + ' per ' + unit.replace(/s$/, '') : '') + (o.quantity ? '<br>' + U.num(o.quantity) + ' ' + unit : '') + (o.kind !== 'purchase' ? '<br>' + U.esc(U.kindLabel[o.kind] || o.kind) : '')],
-      ['Buyer', contactHtml(b)]
-    ]) + (last && last.message ? '<div class="note mb" style="font-size:.82rem">Buyer wrote: “' + U.esc(last.message) + '”</div>' : '') +
-      (o.booking_details ? '<div class="note mb" style="font-size:.82rem">Booking request: ' + U.esc(o.booking_details) + '</div>' : '') + historyHtml(o, false) +
-      '<div class="margin-box" data-mbox="' + o.id + '"><div class="mrow"><strong>1. Offer the seller</strong> Your margin <input type="number" step="0.5" min="0" max="90" value="' + m + '" data-m> % →' +
-        ' pay seller US$ <input inputmode="decimal" value="' + sellTotal + '" data-st> ' + (qty ? '<span class="muted" data-sc>' + (sellCpp ? U.cpp(sellCpp) + ' per ' + unit.replace(/s$/, '') : '') + '</span>' : '') +
-        ' <span class="muted" data-mm>You keep ' + money(Number(o.total_usd || 0) - sellTotal) + '</span></div>' +
-        '<div class="actions" style="margin-top:8px">' + (s.phone ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '">WhatsApp seller this offer</a>' : '') +
-          (s.email ? '<a class="btn ol sm" href="#" data-sendmail="' + o.id + '">Email seller this offer</a>' : '') +
-          (!s.phone && !s.email ? '<span class="muted">No seller contact yet.</span>' + (l.quote_id && d.qById[l.quote_id] ? '<button class="btn ol sm" data-qphone="' + l.quote_id + '">Add seller phone</button>' : '') : '') + '</div>' +
-        (so ? '<div class="muted" style="margin-top:6px;font-size:.8rem">Offered to seller: <strong>' + priceText(so) + '</strong> · ' + U.ago(so.created_at) + '</div>' : '') +
-        sellerAnswer(o) + '<div class="actions" style="margin-top:8px"><span class="muted" style="font-size:.8rem">Seller replied?</span>' + quickNoteBtns(o) +
+    var body =
+      '<div class="pgrid">' +
+        personBox('Buyer', b, '', waLink(b.phone, buyerText(o, l)), 'WhatsApp buyer', '', 'mailto:' + encodeURIComponent(b.email || '') + '?subject=' + encodeURIComponent('Your offer ' + offerRef(o)) + '&body=' + encodeURIComponent(buyerText(o, l))) +
+        personBox('Seller', s, 'data-sendwa="' + o.id + '"', '', 'WhatsApp seller the offer', 'data-sendmail="' + o.id + '"', '') +
+      '</div>' +
+      (!waNum(s.phone) && l.quote_id && d.qById[l.quote_id] ? '<div class="actions mb"><button class="btn ol sm" data-qphone="' + l.quote_id + '">Add seller WhatsApp</button></div>' : '') +
+      (last && last.message ? '<div class="note mb" style="font-size:.82rem">Buyer wrote: “' + U.esc(last.message) + '”</div>' : '') +
+      (o.booking_details ? '<div class="note mb" style="font-size:.82rem">Booking request: ' + U.esc(o.booking_details) + '</div>' : '') +
+      '<div class="margin-box" data-mbox="' + o.id + '"><div class="mrow"><strong>Buyer pays ' + money(o.total_usd) + '</strong>' + (o.price_cpp ? ' <span class="muted">(' + U.cpp(o.price_cpp) + ' per ' + one + ')</span>' : '') +
+        ' · your cut <input type="number" step="0.5" min="0" max="90" value="' + m + '" data-m> % → offer the seller US$ <input inputmode="decimal" value="' + sellTotal + '" data-st> ' +
+        (qty ? '<span class="muted" data-sc>' + (sellCpp ? U.cpp(sellCpp) + ' per ' + one : '') + '</span>' : '') + ' <span class="muted" data-mm>You keep ' + money(Number(o.total_usd || 0) - sellTotal) + '</span></div>' +
+        '<div style="font-size:.78rem;color:var(--t3);margin-top:6px">The green seller button opens WhatsApp with this price already written in.</div>' +
+        (so ? '<div style="margin-top:6px;font-size:.82rem">Already offered to seller: <strong>' + priceText(so) + '</strong> · ' + U.ago(so.created_at) + '</div>' : '') + sellerAnswer(o) +
+        '<div class="actions" style="margin-top:10px"><span class="muted" style="font-size:.8rem">Seller replied?</span>' + quickNoteBtns(o) +
           '<button class="btn danger sm" data-sold="' + l.id + '">Account is sold</button></div></div>' +
-      noteBox(o) +
-      '<div class="margin-box"><strong>2. Answer the buyer</strong> (after the seller says yes):</div>';
-    var acts = '<button class="btn sm" data-respond="accept" data-o="' + o.id + '">Accept buyer ' + money(o.total_usd) + '</button>' +
-      '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Counter the buyer</a>' +
+      '<div class="margin-box"><strong>This seller before</strong><div style="margin-top:6px">' + sellerHistory(l) + '</div></div>' +
+      historyHtml(o, false) + noteBox(o);
+    var acts = '<span class="muted" style="font-size:.8rem;align-self:center">Seller said yes? Answer the buyer:</span>' +
+      '<button class="btn sm" data-respond="accept" data-o="' + o.id + '">Accept ' + money(o.total_usd) + '</button>' +
+      '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Counter</a>' +
       '<button class="btn danger sm" data-respond="decline" data-o="' + o.id + '">Decline</button>';
-    return card('', '', (countered ? 'Buyer countered' : 'New offer') + ': ' + U.esc(l.programme || '?') + ' · ' + money(o.total_usd), offerRef(o), o.updated_at, body, acts);
+    return '<div class="tcard" style="margin-top:0">' + body + '<div class="actions">' + acts + '</div></div>';
+  }
+  // One line per buyer offer on Home; click to open the offer in place.
+  function offerRow(o) {
+    var l = d.lById[o.listing_id] || {}, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), open = openOffer === o.id;
+    var last = d.events.filter(function (e) { return e.offer_id === o.id && e.actor_id === o.buyer_id; })[0];
+    var badge = o.status === 'accepted' ? ['green', 'Deal agreed: arrange payment'] : last && last.action === 'counter' ? ['gold', 'Buyer countered'] : ['gold', 'New offer'];
+    var so = lastSellerOffer(l.id, o.created_at), ans = (d.adNotes || []).find(function (x) { return x.offer_id === o.id && x.kind !== 'note'; });
+    var step = o.status === 'accepted' ? '' : ans ? NOTE_KIND[ans.kind] + (ans.total_usd ? ' ' + money(ans.total_usd) : '') : so ? 'Seller asked ' + U.ago(so.created_at) + ', no answer yet' : 'Seller not asked yet';
+    return '<div class="arow' + (open ? ' open' : '') + '" id="of-' + o.id + '">' +
+      '<div class="arow-h" data-otoggle="' + o.id + '"><div class="arow-t"><div><span class="chip ' + badge[0] + '">' + badge[1] + '</span> <strong>' + U.esc(b.name || 'Buyer') + ' offers ' + money(o.total_usd) + '</strong> for ' +
+        (o.quantity ? U.num(o.quantity) + ' ' : '') + U.esc(l.programme || '?') + ' ' + (o.kind === 'whole_account' ? 'account' : unit) + '<span class="ref">' + offerRef(o) + '</span></div>' +
+        '<div class="arow-s"><span>Seller: <strong>' + U.esc(s.name || '—') + '</strong>' + (s.phone ? ' · ' + U.esc(s.phone) : '') + '</span>' + (step ? '<span>' + step + '</span>' : '') + '<span>' + U.ago(o.updated_at) + '</span></div></div>' +
+        '<div class="arow-go"><span class="btn ' + (open ? 'ol' : '') + ' sm">' + (open ? 'Close' : 'Open') + '</span></div></div>' +
+      (open ? '<div class="arow-body">' + (o.status === 'accepted' ? dealCard({ o: o, l: l }) : offerCard({ o: o, l: l })) +
+        '<div style="margin-top:8px;font-size:.8rem"><a href="#ad=' + l.id + '" data-adfile="' + l.id + '" class="lnk">Open the full ad file for ' + listRef(l) + ' →</a></div></div>' : '') + '</div>';
   }
   function dealCard(it) {
     var o = it.o, l = it.l, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), so = lastSellerOffer(l.id, o.created_at);
@@ -475,9 +536,10 @@
     return { o: o, l: l, total: total, qty: qty, cpp: cpp, unit: unitOf(l), c: contactOf(l) };
   }
   function sellerText(x) {
-    return 'Hi ' + firstName(x.c.name) + ', this is AirMilesHK. We have a buyer for your ' + x.l.programme + '. We can pay you ' + money(x.total) +
-      (x.o.quantity ? ' for ' + U.num(x.o.quantity) + ' ' + x.unit : ' for your ' + U.num(x.l.balance) + ' ' + x.unit) + (x.cpp ? ' (' + U.cpp(x.cpp) + ' per ' + x.unit.replace(/s$/, '') + ')' : '') +
-      '. Payment to you in your own name once the transfer is done. Shall we go ahead? (ref ' + listRef(x.l) + ')';
+    var what = x.o.kind === 'whole_account' || !x.o.quantity ? 'your ' + x.l.programme + ' account (' + U.num(x.l.balance) + ' ' + x.unit + ')' : U.num(x.o.quantity) + ' ' + x.l.programme + ' ' + x.unit;
+    return 'Hi ' + firstName(x.c.name) + ', this is AirMilesHK. Is ' + what + ' still available? ' +
+      'We have a buyer. Would you take ' + money(x.total) + (x.cpp ? ' (' + U.cpp(x.cpp) + ' per ' + x.unit.replace(/s$/, '') + ')' : '') + '? ' +
+      'We pay you once the transfer is done. Ref ' + listRef(x.l) + '.';
   }
   async function logSellerOffer(x, how) {
     try { await API.adminLogSellerOffer({ listing_id: x.l.id, quantity: x.qty || x.l.balance, total_usd: x.total, price_cpp: x.cpp, message: how + ' · for ' + offerRef(x.o) }); }
@@ -487,6 +549,14 @@
     var root = tab === 'home' ? U.$('#cards') : U.$('#tbl');
     function $$(s) { return U.$$(s, root); }
     $$('[data-adfile]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); openAdFile(a.dataset.adfile); }; });
+    $$('[data-otoggle]').forEach(function (h) {
+      h.onclick = function (e) {
+        if (e.target.closest('a,button,select,input,textarea')) return;
+        openOffer = openOffer === h.dataset.otoggle ? null : h.dataset.otoggle; openAd = null;
+        history.replaceState(null, '', openOffer ? '#offer=' + openOffer : '#home'); render();
+        var el = openOffer && document.getElementById('of-' + openOffer); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
+      };
+    });
     $$('[data-toggle]').forEach(function (h) {
       h.onclick = function (e) { if (e.target.closest('a,button,select,input,textarea')) return; if (openAd === h.dataset.toggle) closeAdFile(); else openAdFile(h.dataset.toggle); };
     });
@@ -717,6 +787,7 @@
   };
   var start = location.hash.replace('#', ''), mapped = OLD_TABS[start];
   var startAd = start.indexOf('ad=') === 0 ? start.slice(3) : null;
+  if (start.indexOf('offer=') === 0) openOffer = start.slice(6);
   if (STATUS[start]) setTab(start); else if (mapped) setTab(mapped[0], mapped[1]); else setTab('home');
   await load();
   if (startAd) openAdFile(startAd);

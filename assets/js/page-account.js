@@ -72,7 +72,9 @@
   U.$('#p-wa').value = prof.whatsapp || ''; U.$('#p-country').value = prof.country || '';
   U.$('#p-role').value = prof.role || 'both'; U.$('#p-email').textContent = prof.email || ctx.user.email || '';
   U.$('#pf').onsubmit = async function (e) {
-    e.preventDefault(); var btn = this.querySelector('[type=submit]'); U.btnBusy(btn, true);
+    e.preventDefault(); var btn = this.querySelector('[type=submit]');
+    if (!U.waOk(U.$('#p-wa').value)) { U.toast(U.WA_BAD, true); U.$('#p-wa').focus(); return; }
+    U.btnBusy(btn, true);
     try {
       await API.updateProfile({ full_name: U.$('#p-name').value.trim(), display_name: U.$('#p-dn').value.trim(),
         whatsapp: U.$('#p-wa').value.trim(), country: U.$('#p-country').value.trim(), role: U.$('#p-role').value });
