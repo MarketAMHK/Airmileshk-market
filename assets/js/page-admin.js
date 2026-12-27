@@ -12,10 +12,11 @@
   };
   var OLD_TABS = { todo: ['home', ''], deals: ['home', ''], approve: ['home', ''], check: ['ads', 'check'], brokers: ['people', 'brokers'], listings: ['ads', ''], members: ['people', ''], quotes: ['ads', ''], activity: ['home', ''] };
   var SITE = 'https://market.airmileshk.com';
-  var HIDE_KEY = 'amhk_admin_hidden', MARGIN_KEY = 'amhk_margin';
+  var HIDE_KEY = 'amhk_admin_hidden', MARGIN_KEY = 'amhk_margin_v2';
   function hidden() { try { return JSON.parse(localStorage.getItem(HIDE_KEY) || '{}'); } catch (e) { return {}; } }
   function hide(k) { var h = hidden(); h[k] = Date.now(); localStorage.setItem(HIDE_KEY, JSON.stringify(h)); }
-  function margin() { var m = parseFloat(localStorage.getItem(MARGIN_KEY)); return isNaN(m) ? 15 : m; }
+  function margin() { var m = parseFloat(localStorage.getItem(MARGIN_KEY)); return isNaN(m) ? 25 : m; }
+  function sellerPrice(o) { return Math.floor(Number(o.total_usd || 0) * (1 - margin() / 100)); }
   function waLink(phone, text) { var n = String(phone || '').replace(/\D/g, ''); return n.length >= 7 ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(text) : null; }
   function firstName(s) { s = String(s || '').trim(); return !s ? 'there' : s.length <= 20 ? s : s.split(/\s+/)[0]; }
   function money(n) { return 'US$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
@@ -386,7 +387,8 @@
       '<div class="arow-h" data-otoggle="' + o.id + '"><div class="arow-t"><div><span class="chip ' + badge[0] + '">' + badge[1] + '</span> <strong>' + U.esc(b.name || 'Buyer') + ' offers ' + money(o.total_usd) + '</strong> for ' +
         (o.quantity ? U.num(o.quantity) + ' ' : '') + U.esc(l.programme || '?') + ' ' + (o.kind === 'whole_account' ? 'account' : unit) + '<span class="ref">' + offerRef(o) + '</span></div>' +
         '<div class="arow-s"><span>Seller: <strong>' + U.esc(s.name || '—') + '</strong>' + (s.phone ? ' · ' + U.esc(s.phone) : '') + '</span>' + (step ? '<span>' + step + '</span>' : '') + '<span>' + U.ago(o.updated_at) + '</span></div></div>' +
-        '<div class="arow-go"><span class="btn ' + (open ? 'ol' : '') + ' sm">' + (open ? 'Close' : 'Open') + '</span></div></div>' +
+        '<div class="arow-go">' + (o.status !== 'accepted' && waNum(s.phone) && l.sale_state !== 'sold' ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '" title="Opens WhatsApp with the message ready">WhatsApp seller ' + money(sellerPrice(o)) + '</a> ' : '') +
+          '<span class="btn ' + (open ? 'ol' : '') + ' sm">' + (open ? 'Close' : 'Open') + '</span></div></div>' +
       (open ? '<div class="arow-body">' + (o.status === 'accepted' ? dealCard({ o: o, l: l }) : offerCard({ o: o, l: l })) +
         '<div style="margin-top:8px;font-size:.8rem"><a href="#ad=' + l.id + '" data-adfile="' + l.id + '" class="lnk">Open the full ad file for ' + listRef(l) + ' →</a></div></div>' : '') + '</div>';
   }
@@ -531,7 +533,7 @@
   /* ── Buttons ── */
   function sellerOfferFrom(oid) {
     var o = d.oById[oid], l = d.lById[o.listing_id] || {}, box = U.$('[data-mbox="' + oid + '"]');
-    var total = U.parseDec(U.$('[data-st]', box).value), qty = o.quantity || l.balance;
+    var total = box ? U.parseDec(U.$('[data-st]', box).value) : sellerPrice(o), qty = o.quantity || l.balance;
     var cpp = total && qty ? Math.round(total / qty * 100 * 1000) / 1000 : null;
     return { o: o, l: l, total: total, qty: qty, cpp: cpp, unit: unitOf(l), c: contactOf(l) };
   }
