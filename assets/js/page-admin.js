@@ -5,8 +5,8 @@
   var ctx = await App.start({ page: 'admin', auth: 'admin' });
   var d, tab = 'home', rowsForCsv = [], openAd = null, openOffer = null;
   var STATUS = {
-    home: [['', 'All ads'], ['removed', 'Include removed ads']],
-    ads: [['live', 'Live'], ['pending', 'Waiting approval'], ['under_offer', 'Under offer'], ['sold', 'Sold'], ['paused', 'Paused'], ['removed', 'Removed'], ['check', 'Phone-only: check due'], ['unsigned', 'Agreement sent, not signed'], ['', 'All ads']],
+    home: [['', 'Hide sold ads'], ['sold', 'Show sold ads too'], ['removed', 'Show sold and removed ads']],
+    ads: [['live', 'Live (not sold)'], ['pending', 'Waiting approval'], ['under_offer', 'Under offer'], ['sold', 'Sold'], ['paused', 'Paused'], ['removed', 'Removed'], ['check', 'Phone-only: check due'], ['unsigned', 'Agreement sent, not signed'], ['', 'All ads, including sold']],
     agreements: [['', 'All agreements'], ['signed', 'Signed'], ['pending', 'Sent, not signed yet']],
     people: [['', 'All members'], ['seller', 'Sellers'], ['buyer', 'Buyers'], ['brokers', 'Broker alert subscribers'], ['suspended', 'Suspended'], ['admin', 'Admins']]
   };
@@ -245,18 +245,20 @@
     var offs = d.offers.filter(function (o) {
       if (!(o.status === 'accepted' || (o.status === 'open' && o.awaiting !== o.buyer_id))) return false;
       var l = d.lById[o.listing_id] || {}, b = buyerOf(o), c = contactOf(l);
+      if (l.sale_state === 'sold' && !st && o.status !== 'accepted') return false;
       return hit(l.programme, b.name, b.email, b.phone, c.name, c.phone, c.email, offerRef(o), listRef(l));
     }).sort(function (a, b) { return (a.status === 'accepted') - (b.status === 'accepted') || (a.updated_at < b.updated_at ? 1 : -1); });
     html += '<div class="todo-group"><h3>Buyer offers · ' + offs.length + '</h3>' + (offs.length ? offs.map(offerRow).join('')
       : '<div class="todo-empty" style="padding:18px">No buyer offers waiting for you.</div>') + '</div>';
     // 2. Other things on ads (approve, still available?, agreements).
-    needs = needs.filter(function (e) { return e.n.approve || e.n.check || e.n.agree; });
+    needs = needs.filter(function (e) { return (e.n.approve || e.n.check || e.n.agree) && !(e.l && e.l.sale_state === 'sold' && !st && openAd !== e.l.id); });
     html += '<div class="todo-group"><h3>Ads to look at · ' + needs.length + '</h3>' + (needs.length ? needs.map(function (e) { return e.l ? adRow(e.l, { approve: e.n.approve, check: e.n.check, agree: e.n.agree }) : agreeCard(e.items[0]); }).join('')
       : '<div class="todo-empty" style="padding:18px">Nothing else to do.</div>') + '</div>';
     inNeeds = {}; needs.forEach(function (e) { if (e.l) inNeeds[e.l.id] = 1; });
     var others = d.listings.filter(function (l) {
       if (inNeeds[l.id]) return false;
       if (l.status === 'removed' && st !== 'removed' && openAd !== l.id) return false;
+      if (l.sale_state === 'sold' && !st && openAd !== l.id) return false;
       var c = contactOf(l);
       return hit(l.programme, c.name, c.phone, c.email, listRef(l), d.offers.filter(function (o) { return o.listing_id === l.id; }).map(function (o) { var b = buyerOf(o); return b.name + ' ' + b.email + ' ' + offerRef(o); }).join(' '));
     }).sort(function (a, b) { return (a.sale_state === 'sold') - (b.sale_state === 'sold') || (a.created_at < b.created_at ? 1 : -1); });
@@ -449,7 +451,7 @@
       var wk = Date.now() - 7 * 864e5;
       rows = d.listings.filter(function (l) {
         var c = contactOf(l), ss = l.sale_state || 'available', qq = l.quote_id ? d.qById[l.quote_id] : null;
-        if (st === 'live' && l.status !== 'active') return false;
+        if (st === 'live' && (l.status !== 'active' || ss === 'sold')) return false;
         if ((st === 'under_offer' || st === 'sold') && !(l.status === 'active' && ss === st)) return false;
         if (['pending', 'paused', 'removed'].indexOf(st) >= 0 && l.status !== st) return false;
         if (st === 'check' && d.checkDue.indexOf(l) < 0) return false;
@@ -733,7 +735,7 @@
 
   function setTab(t, filter) {
     tab = t; openAd = null; history.replaceState(null, '', '#' + t);
-    U.$('#status-filter').classList.toggle('hide', t === 'home');
+
     U.$$('#tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'); });
     U.$('#status-filter').innerHTML = STATUS[t].map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('');
     if (filter != null) U.$('#status-filter').value = filter;
