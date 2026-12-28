@@ -390,6 +390,7 @@
         (o.quantity ? U.num(o.quantity) + ' ' : '') + U.esc(l.programme || '?') + ' ' + (o.kind === 'whole_account' ? 'account' : unit) + '<span class="ref">' + offerRef(o) + '</span></div>' +
         '<div class="arow-s"><span>Seller: <strong>' + U.esc(s.name || '—') + '</strong>' + (s.phone ? ' · ' + U.esc(s.phone) : '') + '</span>' + (step ? '<span>' + step + '</span>' : '') + '<span>' + U.ago(o.updated_at) + '</span></div></div>' +
         '<div class="arow-go">' + (o.status !== 'accepted' && waNum(s.phone) && l.sale_state !== 'sold' ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '" title="Opens WhatsApp with the message ready">WhatsApp seller ' + money(sellerPrice(o)) + '</a> ' : '') +
+          (o.status === 'open' ? '<button class="btn danger sm" data-respond="decline" data-o="' + o.id + '">Decline</button> ' : '') +
           '<span class="btn ' + (open ? 'ol' : '') + ' sm">' + (open ? 'Close' : 'Open') + '</span></div></div>' +
       (open ? '<div class="arow-body">' + (o.status === 'accepted' ? dealCard({ o: o, l: l }) : offerCard({ o: o, l: l })) +
         '<div style="margin-top:8px;font-size:.8rem"><a href="#ad=' + l.id + '" data-adfile="' + l.id + '" class="lnk">Open the full ad file for ' + listRef(l) + ' →</a></div></div>' : '') + '</div>';
