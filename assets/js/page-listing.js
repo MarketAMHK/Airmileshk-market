@@ -197,6 +197,23 @@
   ocpp.oninput = function () { lastEdited = 'cpp'; recalc(); };
   ototal.oninput = function () { lastEdited = 'total'; recalc(); };
   syncKind();
+  // Direct ads: the bid goes to the seller; AirMilesHK steps in once they agree.
+  var house = U.houseFirst(l, l.seller && l.seller.display_name === 'AirMilesHK');
+  var feeBox = U.$('#of-fee');
+  function showFee() {
+    if (house || !feeBox) return;
+    var t = kind() === 'booking' ? U.parseDec(U.$('#btotal').value) : U.parseDec(ototal.value);
+    feeBox.innerHTML = '<div class="note mb" style="font-size:.84rem;line-height:1.55"><strong>Free to bid.</strong> You and the seller agree the price on the deal page. ' +
+      'Then you pay AirMilesHK a small fee (3%, minimum US$25) to unlock the seller\'s WhatsApp and email, and finish the deal directly with them.' +
+      (t ? '<br>At ' + U.usd(t) + ' the unlock fee would be <strong>' + U.usd(U.fee(t)) + '</strong>.' : '') + '</div>';
+  }
+  if (!house) {
+    U.$('#omsg-l').textContent = 'Message to the seller (optional, no phone numbers or emails)';
+    U.$('#ob-title').insertAdjacentHTML('afterend', '<div class="muted mb" style="font-size:.84rem">Your offer goes straight to the seller. You see each other\'s nickname only, until you unlock contact details.</div>');
+    [ototal, ocpp, qty, U.$('#btotal')].forEach(function (el) { if (el) el.addEventListener('input', function () { setTimeout(showFee, 0); }); });
+    U.$$('input[name=kind]').forEach(function (r) { r.addEventListener('change', showFee); });
+    showFee();
+  }
   var waBox = U.$('#of-wa'); if (waBox) waBox.innerHTML = U.waFieldHtml('of-wanum', ctx.profile && ctx.profile.whatsapp);
 
   U.$('#of').onsubmit = async function (e) {
@@ -211,6 +228,7 @@
       if (!p.quantity) { err.innerHTML = '<div class="note red mb">Enter how many ' + unit + ' you want.</div>'; return; }
       if (!p.total_usd && !p.price_cpp) { err.innerHTML = '<div class="note red mb">Enter your price.</div>'; return; }
     }
+    if (!house && U.hasContact(p.message)) { err.innerHTML = '<div class="note red mb">' + U.CONTACT_MSG + '</div>'; return; }
     var wa = U.$('#of-wanum') ? U.$('#of-wanum').value.trim() : '';
     if (!U.waOk(wa)) { err.innerHTML = '<div class="note red mb">' + U.WA_BAD + '</div>'; U.$('#of-wanum').focus(); return; }
     var btn = U.$('#of-send'); U.btnBusy(btn, true, 'Sending…');

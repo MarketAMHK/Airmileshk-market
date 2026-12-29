@@ -16,6 +16,8 @@
   function hidden() { try { return JSON.parse(localStorage.getItem(HIDE_KEY) || '{}'); } catch (e) { return {}; } }
   function hide(k) { var h = hidden(); h[k] = Date.now(); localStorage.setItem(HIDE_KEY, JSON.stringify(h)); }
   function margin() { var m = parseFloat(localStorage.getItem(MARGIN_KEY)); return isNaN(m) ? 25 : m; }
+  // supabase/019: offers made to AirMilesHK (seller_id is an admin) vs direct member deals.
+  function isHouse(o) { return !!(d && d.pById[o.seller_id] && d.pById[o.seller_id].is_admin); }
   function sellerPrice(o) { return Math.floor(Number(o.total_usd || 0) * (1 - margin() / 100)); }
   function waLink(phone, text) { var n = String(phone || '').replace(/\D/g, ''); return n.length >= 7 ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(text) : null; }
   function firstName(s) { s = String(s || '').trim(); return !s ? 'there' : s.length <= 20 ? s : s.split(/\s+/)[0]; }
@@ -243,13 +245,20 @@
     });
     // 1. Buyer offers waiting for you, and agreed deals: one line each.
     var offs = d.offers.filter(function (o) {
-      if (!(o.status === 'accepted' || (o.status === 'open' && o.awaiting !== o.buyer_id))) return false;
+      if (!(o.status === 'accepted' || (o.status === 'open' && isHouse(o) && o.awaiting !== o.buyer_id))) return false;
       var l = d.lById[o.listing_id] || {}, b = buyerOf(o), c = contactOf(l);
       if (l.sale_state === 'sold' && !st && o.status !== 'accepted') return false;
       return hit(l.programme, b.name, b.email, b.phone, c.name, c.phone, c.email, offerRef(o), listRef(l));
     }).sort(function (a, b) { return (a.status === 'accepted') - (b.status === 'accepted') || (a.updated_at < b.updated_at ? 1 : -1); });
     html += '<div class="todo-group"><h3>Buyer offers · ' + offs.length + '</h3>' + (offs.length ? offs.map(offerRow).join('')
       : '<div class="todo-empty" style="padding:18px">No buyer offers waiting for you.</div>') + '</div>';
+    // Members bidding directly with each other: nothing to do until they agree.
+    var direct = d.offers.filter(function (o) {
+      if (o.status !== 'open' || isHouse(o)) return false;
+      var l = d.lById[o.listing_id] || {}, b = buyerOf(o), c = contactOf(l);
+      return hit(l.programme, b.name, b.email, b.phone, c.name, c.phone, c.email, offerRef(o), listRef(l));
+    }).sort(function (a, b) { return a.updated_at < b.updated_at ? 1 : -1; });
+    if (direct.length) html += '<div class="todo-group"><h3>Members negotiating directly · ' + direct.length + '</h3><div class="muted" style="font-size:.82rem;margin:-4px 0 8px">Buyer and seller are bidding with each other. You step in once they agree.</div>' + direct.map(offerRow).join('') + '</div>';
     // 2. Other things on ads (approve, still available?, agreements).
     needs = needs.filter(function (e) { return (e.n.approve || e.n.check || e.n.agree) && !(e.l && e.l.sale_state === 'sold' && !st && openAd !== e.l.id); });
     html += '<div class="todo-group"><h3>Ads to look at · ' + needs.length + '</h3>' + (needs.length ? needs.map(function (e) { return e.l ? adRow(e.l, { approve: e.n.approve, check: e.n.check, agree: e.n.agree }) : agreeCard(e.items[0]); }).join('')
@@ -287,7 +296,7 @@
     d.agrPending = d.quotes.filter(function (q) { return q.agreement_sent_at && !d.agrByQuote[q.id]; });
     d.todo = buildTodo();
     var live = d.listings.filter(function (l) { return l.status === 'active'; }).length;
-    var yours = d.offers.filter(function (o) { return o.status === 'open' && o.awaiting !== o.buyer_id; }).length;
+    var yours = d.offers.filter(function (o) { return o.status === 'open' && isHouse(o) && o.awaiting !== o.buyer_id; }).length;
     var agreed = d.offers.filter(function (o) { return o.status === 'accepted'; }).length;
     var done = d.offers.filter(function (o) { return o.status === 'completed'; });
     U.$('#stats').innerHTML = [
@@ -307,7 +316,7 @@
     d.offers.forEach(function (o) {
       var l = d.lById[o.listing_id] || {};
       if (o.status === 'accepted') items.push({ g: 'deals', at: o.updated_at, o: o, l: l });
-      else if (o.status === 'open' && o.awaiting !== o.buyer_id) items.push({ g: 'offers', at: o.updated_at, o: o, l: l });
+      else if (o.status === 'open' && isHouse(o) && o.awaiting !== o.buyer_id) items.push({ g: 'offers', at: o.updated_at, o: o, l: l });
     });
     d.listings.forEach(function (l) { if (l.status === 'pending') items.push({ g: 'approve', at: l.created_at, l: l }); });
     d.checkDue.forEach(function (l) { var k = 'check:' + l.id + ':' + (l.confirmed_at || l.created_at); if (!h[k]) items.push({ g: 'check', at: l.confirmed_at || l.created_at, l: l, key: k }); });
@@ -382,21 +391,45 @@
   function offerRow(o) {
     var l = d.lById[o.listing_id] || {}, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), open = openOffer === o.id;
     var last = d.events.filter(function (e) { return e.offer_id === o.id && e.actor_id === o.buyer_id; })[0];
-    var badge = o.status === 'accepted' ? ['green', 'Deal agreed: arrange payment'] : last && last.action === 'counter' ? ['gold', 'Buyer countered'] : ['gold', 'New offer'];
+    var house = isHouse(o);
+    var unl = o.unlock_status === 'paid' ? 'Unlock fee paid' : o.unlock_status === 'waived' ? 'Unlock waived' : o.unlock_status === 'pending' ? 'Buyer opened payment' : 'Unlock not paid yet';
+    var badge = o.status === 'accepted' ? (house ? ['green', 'Deal agreed: arrange payment'] : [o.unlock_status === 'paid' || o.unlock_status === 'waived' ? 'green' : 'gold', 'Member deal agreed · ' + unl]) : !house ? ['grey', o.awaiting === o.buyer_id ? 'Direct: waiting for buyer' : 'Direct: waiting for seller'] : last && last.action === 'counter' ? ['gold', 'Buyer countered'] : ['gold', 'New offer'];
     var so = lastSellerOffer(l.id, o.created_at), ans = (d.adNotes || []).find(function (x) { return x.offer_id === o.id && x.kind !== 'note'; });
-    var step = o.status === 'accepted' ? '' : ans ? NOTE_KIND[ans.kind] + (ans.total_usd ? ' ' + money(ans.total_usd) : '') : so ? 'Seller asked ' + U.ago(so.created_at) + ', no answer yet' : 'Seller not asked yet';
+    var step = !house ? (o.status === 'accepted' ? 'Unlock fee ' + money(Number(o.unlock_fee_usd) || U.fee(o.total_usd)) : '')
+      : o.status === 'accepted' ? '' : ans ? NOTE_KIND[ans.kind] + (ans.total_usd ? ' ' + money(ans.total_usd) : '') : so ? 'Seller asked ' + U.ago(so.created_at) + ', no answer yet' : 'Seller not asked yet';
     return '<div class="arow' + (open ? ' open' : '') + '" id="of-' + o.id + '">' +
       '<div class="arow-h" data-otoggle="' + o.id + '"><div class="arow-t"><div><span class="chip ' + badge[0] + '">' + badge[1] + '</span> <strong>' + U.esc(b.name || 'Buyer') + ' offers ' + money(o.total_usd) + '</strong> for ' +
         (o.quantity ? U.num(o.quantity) + ' ' : '') + U.esc(l.programme || '?') + ' ' + (o.kind === 'whole_account' ? 'account' : unit) + '<span class="ref">' + offerRef(o) + '</span></div>' +
         '<div class="arow-s"><span>Seller: <strong>' + U.esc(s.name || '—') + '</strong>' + (s.phone ? ' · ' + U.esc(s.phone) : '') + '</span>' + (step ? '<span>' + step + '</span>' : '') + '<span>' + U.ago(o.updated_at) + '</span></div></div>' +
-        '<div class="arow-go">' + (o.status !== 'accepted' && waNum(s.phone) && l.sale_state !== 'sold' ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '" title="Opens WhatsApp with the message ready">WhatsApp seller ' + money(sellerPrice(o)) + '</a> ' : '') +
+        '<div class="arow-go">' + (house && o.status !== 'accepted' && waNum(s.phone) && l.sale_state !== 'sold' ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '" title="Opens WhatsApp with the message ready">WhatsApp seller ' + money(sellerPrice(o)) + '</a> ' : '') +
           (o.status === 'open' ? '<button class="btn danger sm" data-respond="decline" data-o="' + o.id + '">Decline</button> ' : '') +
           '<span class="btn ' + (open ? 'ol' : '') + ' sm">' + (open ? 'Close' : 'Open') + '</span></div></div>' +
-      (open ? '<div class="arow-body">' + (o.status === 'accepted' ? dealCard({ o: o, l: l }) : offerCard({ o: o, l: l })) +
+      (open ? '<div class="arow-body">' + (o.status === 'accepted' ? dealCard({ o: o, l: l }) : house ? offerCard({ o: o, l: l }) : directCard(o, l)) +
         '<div style="margin-top:8px;font-size:.8rem"><a href="#ad=' + l.id + '" data-adfile="' + l.id + '" class="lnk">Open the full ad file for ' + listRef(l) + ' →</a></div></div>' : '') + '</div>';
+  }
+  // An open direct deal: just who and the history (the members answer on the deal page).
+  function directCard(o, l) {
+    var b = buyerOf(o), s = contactOf(l);
+    return '<div class="tcard" style="margin-top:0">' + whoGrid([['Buyer', contactHtml(b)], ['Seller', contactHtml(s)]]) + historyHtml(o, false) + noteBox(o) +
+      '<div class="actions"><a class="btn ol sm" href="/deal.html?id=' + o.id + '">Open deal page</a></div></div>';
   }
   function dealCard(it) {
     var o = it.o, l = it.l, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), so = lastSellerOffer(l.id, o.created_at);
+    if (!isHouse(o)) {
+      var fee = Number(o.unlock_fee_usd) || U.fee(o.total_usd), paidU = o.unlock_status === 'paid' || o.unlock_status === 'waived', unl = o.unlock_status === 'paid' ? 'Paid' : o.unlock_status === 'waived' ? 'Unlocked free' : o.unlock_status === 'pending' ? 'Buyer opened the payment page' : 'Not paid yet';
+      var wB = waLink(b.phone, 'Hi ' + firstName(b.name) + ', your price for ' + l.programme + ' (deal ' + offerRef(o) + ') is agreed. To get the seller\'s WhatsApp and email, tap "Unlock contact details" (' + money(fee) + ') on your deal page: ' + location.origin + '/deal.html?id=' + o.id);
+      var bodyD = whoGrid([
+        ['Agreed price (between members)', '<strong>' + money(o.total_usd) + '</strong>'],
+        ['Unlock fee (buyer pays you)', '<strong>' + money(fee) + '</strong><br><span class="muted">' + U.esc(unl) + (o.unlocked_at ? ' · ' + U.ago(o.unlocked_at) : '') + '</span>'],
+        ['Buyer', contactHtml(b)], ['Seller', contactHtml(s)]
+      ]) + historyHtml(o, false) + noteBox(o);
+      var actsD = (!paidU && wB ? '<a class="btn wa sm" target="_blank" rel="noopener" href="' + wB + '">WhatsApp buyer: unlock reminder</a>' : '') +
+        (!paidU ? '<button class="btn sm" data-unlock="paid" data-o="' + o.id + '">Mark fee paid</button><button class="btn ol sm" data-unlock="waived" data-o="' + o.id + '">Unlock free</button>' : '') +
+        '<button class="btn sm" data-dealst="completed" data-o="' + o.id + '">Mark completed</button>' +
+        '<button class="btn danger sm" data-dealst="cancelled" data-o="' + o.id + '">Cancel deal</button>' +
+        '<a class="btn ol sm" href="/deal.html?id=' + o.id + '">Open</a>';
+      return card('money', '', 'Member deal agreed: ' + U.esc(l.programme || '?') + ' · ' + money(o.total_usd), offerRef(o), o.updated_at, bodyD, actsD);
+    }
     var q = l.quote_id ? d.qById[l.quote_id] : null;
     var waB = waLink(b.phone, 'Hi ' + firstName(b.name) + ', your AirMilesHK Marketplace deal ' + offerRef(o) + ' is agreed: ' + (o.quantity ? U.num(o.quantity) + ' ' + l.programme + ' ' + unit + ' for ' : l.programme + ' for ') + money(o.total_usd) + '. Here is how to pay: ');
     var waS = waLink(s.phone, 'Hi ' + firstName(s.name) + ', good news: AirMilesHK has a buyer for your ' + l.programme + '. As agreed, we pay you ' + (so ? priceText(so) : '[amount]') + (o.quantity ? ' for ' + U.num(o.quantity) + ' ' + unit : '') + '. Next step: ');
@@ -641,6 +674,13 @@
         if (note === null) return;
         try { await API.adminUpdateOffer(o.id, v, note); if (v === 'completed') { var l = d.lById[o.listing_id]; if (l && o.kind === 'whole_account') await API.setSaleState(l.id, 'sold').catch(function () {}); } U.toast(v === 'completed' ? 'Deal completed' : 'Deal cancelled'); load(); }
         catch (e) { U.toast(e.message, true); }
+      };
+    });
+    $$('[data-unlock]').forEach(function (b) {
+      b.onclick = async function () {
+        var o = d.oById[b.dataset.o], v = b.dataset.unlock;
+        if (!confirm(v === 'paid' ? 'Mark the unlock fee for ' + offerRef(o) + ' as paid? Both sides will see each other\'s contact details.' : 'Unlock ' + offerRef(o) + ' for free? Both sides will see each other\'s contact details.')) return;
+        try { await API.adminSetUnlock(o.id, v); U.toast('Contact details unlocked'); load(); } catch (e) { U.toast(e.message, true); }
       };
     });
     $$('[data-hide]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); hide(a.dataset.hide); d.todo = buildTodo(); render(); }; });

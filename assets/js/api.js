@@ -75,6 +75,24 @@
         return chk(await sb.rpc('create_offer', { p_listing: p.listing_id, p_kind: p.kind, p_quantity: p.quantity,
           p_price_cpp: p.price_cpp, p_total_usd: p.total_usd, p_message: p.message || '', p_booking_details: p.booking_details || '' }));
       },
+      async setReleaseOn(id, when) { chk(await sb.rpc('set_release_on', { p_offer: id, p_release: when })); },
+      /* direct deals: chat + paid unlock of contact details (supabase/020) */
+      async dealMessages(id) { return chk(await sb.from('deal_messages').select('*').eq('offer_id', id).order('id')); },
+      async sendDealMessage(id, body) { return chk(await sb.rpc('send_deal_message', { p_offer: id, p_body: body })); },
+      async dealContacts(id) { return chk(await sb.rpc('get_deal_contacts', { p_offer: id })); },
+      async unlockCall(action, id) {
+        var r = await sb.functions.invoke('unlock', { body: { action: action, offer_id: id } });
+        if (r.error) {
+          var m = r.error.message;
+          try { var j = await r.error.context.json(); if (j && j.error) m = j.error; } catch (e) { /* keep message */ }
+          throw new Error(m);
+        }
+        if (r.data && r.data.error) throw new Error(r.data.error);
+        return r.data || {};
+      },
+      async startUnlock(id) { return this.unlockCall('create', id); },
+      async verifyUnlock(id) { return this.unlockCall('verify', id); },
+      async adminSetUnlock(id, status) { chk(await sb.rpc('admin_set_unlock', { p_offer: id, p_status: status })); },
       async respondOffer(p) {
         chk(await sb.rpc('respond_offer', { p_offer: p.offer_id, p_action: p.action, p_quantity: p.quantity == null ? null : p.quantity,
           p_price_cpp: p.price_cpp == null ? null : p.price_cpp, p_total_usd: p.total_usd == null ? null : p.total_usd, p_message: p.message || '' }));
@@ -350,24 +368,58 @@
         else if (p.kind === 'booking') { if (!l.offers_booking) fail('This seller does not issue tickets or book stays.'); if (!String(p.booking_details || '').trim()) fail('Describe the ticket or stay you need.'); }
         else fail('Unknown offer type.');
         var t = total(q, p.price_cpp, p.total_usd);
-        // Every offer goes to AirMilesHK (mirrors supabase/014): the ad's seller is never a party.
+        // Mirrors supabase/019: AirMilesHK-first ads go to AirMilesHK, other ads straight to the seller.
         var house = (db.profiles.filter(function (x) { return x.is_admin; }).sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; })[0] || {}).id;
         if (!house) fail('The marketplace is not ready yet.');
-        if (u.id === house) fail('Admins cannot make offers.');
-        var o = { id: uuid(), listing_id: l.id, buyer_id: u.id, seller_id: house, kind: p.kind, quantity: q || null, price_cpp: p.price_cpp, total_usd: t, booking_details: p.booking_details || '', status: 'open', awaiting: house, created_at: now(), updated_at: now() };
+        if (u.is_admin) fail('Admins cannot make offers.');
+        var sp = db.profiles.find(function (x) { return x.id === l.seller_id; }) || {};
+        var to = window.U && U.houseFirst(l, sp.is_admin) ? house : l.seller_id;
+        var o = { id: uuid(), listing_id: l.id, buyer_id: u.id, seller_id: to, kind: p.kind, quantity: q || null, price_cpp: p.price_cpp, total_usd: t, booking_details: p.booking_details || '', status: 'open', awaiting: to, release_on: null, fee_usd: null, created_at: now(), updated_at: now() };
         db.offers.push(o); event(db, o, u.id, 'offer', { quantity: o.quantity, price_cpp: o.price_cpp, total_usd: t, message: p.message || '' });
         save(db); return o.id;
       },
+      async dealMessages(id) { var db = load(); return clone((db.dealMessages || []).filter(function (m) { return m.offer_id === id; })); },
+      async sendDealMessage(id, body) {
+        var db = load(), u = need(db), o = db.offers.find(function (x) { return x.id === id; });
+        if (!o || (u.id !== o.buyer_id && u.id !== o.seller_id && !u.is_admin)) fail('Deal not found.');
+        if (['paid', 'waived'].indexOf(o.unlock_status) < 0 && U.hasContact(body)) fail(U.CONTACT_MSG);
+        db.dealMessages = db.dealMessages || [];
+        db.dealMessages.push({ id: Date.now(), offer_id: id, sender_id: u.id, body: String(body).trim(), created_at: now() }); save(db);
+      },
+      async dealContacts(id) {
+        var db = load(), u = need(db), o = db.offers.find(function (x) { return x.id === id; });
+        var pc = function (pid) { var p = db.profiles.find(function (x) { return x.id === pid; }) || {}; return { name: p.full_name || p.display_name, whatsapp: p.whatsapp, email: p.email }; };
+        if (u.is_admin) return { buyer: pc(o.buyer_id), seller: pc(o.seller_id) };
+        if (['paid', 'waived'].indexOf(o.unlock_status) < 0) return null;
+        return u.id === o.buyer_id ? { seller: pc(o.seller_id) } : { buyer: pc(o.buyer_id) };
+      },
+      async startUnlock(id) { // demo: pretend the Airwallex payment went through
+        var db = load(), u = need(db), o = db.offers.find(function (x) { return x.id === id; });
+        if (!o || o.buyer_id !== u.id) fail('Only the buyer unlocks contact details.');
+        o.unlock_status = 'paid'; o.unlocked_at = now(); save(db); return { paid: true };
+      },
+      async verifyUnlock(id) { var db = load(), o = db.offers.find(function (x) { return x.id === id; }); return { paid: !!o && ['paid', 'waived'].indexOf(o.unlock_status) >= 0 }; },
+      async adminSetUnlock(id, status) { var db = load(), o = db.offers.find(function (x) { return x.id === id; }); o.unlock_status = status; o.unlocked_at = now(); save(db); },
+      async setReleaseOn(id, when) {
+        var db = load(), u = need(db), o = db.offers.find(function (x) { return x.id === id; });
+        if (!o || o.seller_id !== u.id) fail('Deal not found.');
+        if (o.status !== 'open') fail('This deal is already ' + o.status + '.');
+        o.release_on = when; save(db);
+      },
       async respondOffer(p) {
         var db = load(), u = need(db), o = db.offers.find(function (x) { return x.id === p.offer_id; });
-        var me = !o ? null : u.id === o.buyer_id ? o.buyer_id : (u.id === o.seller_id || u.is_admin) ? o.seller_id : null;
+        var sp = o && db.profiles.find(function (x) { return x.id === o.seller_id; }), isHouse = !!(sp && sp.is_admin), mod = false;
+        var me = !o ? null : u.id === o.buyer_id ? o.buyer_id : u.id === o.seller_id ? o.seller_id : (u.is_admin && isHouse) ? o.seller_id : (u.is_admin && p.action === 'decline') ? (mod = true, o.seller_id) : null;
         if (!me) fail('Deal not found.');
         if (o.status !== 'open') fail('This deal is already ' + o.status + '.');
         var other = me === o.buyer_id ? o.seller_id : o.buyer_id, extra = { message: p.message || '' };
         if (p.action === 'withdraw') { if (me !== o.buyer_id) fail('Only the buyer can withdraw an offer.'); o.status = 'withdrawn'; o.awaiting = null; }
         else if (['accept', 'decline', 'counter'].indexOf(p.action) >= 0) {
-          if (o.awaiting !== me) fail('Waiting for the other side to respond.');
-          if (p.action === 'accept') { o.status = 'accepted'; o.awaiting = null; }
+          if (!mod && o.awaiting !== me) fail('Waiting for the other side to respond.');
+          if (p.action === 'accept') {
+            o.status = 'accepted'; o.awaiting = null;
+            if (!isHouse) { o.unlock_fee_usd = U.fee(o.total_usd); o.unlock_status = o.unlock_status || 'none'; }
+          }
           else if (p.action === 'decline') { o.status = 'declined'; o.awaiting = null; }
           else {
             var l = db.listings.find(function (x) { return x.id === o.listing_id; });

@@ -277,8 +277,24 @@
     return { user: user, profile: profile };
   }
 
+  // Direct bids (supabase/019): these ads send every offer to AirMilesHK only.
+  U.houseFirst = function (l, sellerIsAdmin) { return !!(l && (l.managed || sellerIsAdmin || /(flying blue|air france|klm|marriott)/i.test(l.programme || ''))); };
+  U.fee = function (total) { return Math.max(Math.round(Number(total || 0) * 3) / 100, 25); }; // unlock fee: 3%, minimum US$25 (supabase/020)
+  // Same rules as public.has_contact() in supabase/020: blocks contact details in deal messages until unlocked.
+  U.CONTACT_MSG = 'Please don\'t share phone numbers, emails, links or app names here. Contact details unlock once you agree a price.';
+  U.hasContact = function (t) {
+    var s = String(t || '').toLowerCase(), m, re = /\+?\d[\d\s().\-\/]{6,}\d/g;
+    if (/[a-z0-9._%+-]+\s*(@|\(at\)|\[at\]|\{at\}|\s+at\s+)\s*[a-z0-9-]+\s*(\.|\(dot\)|\[dot\]|\s+dot\s+)\s*[a-z]{2,}/.test(s)) return true;
+    if (/(gmail|yahoo|hotmail|outlook|icloud|proton|qq\.com|163\.com)/.test(s)) return true;
+    if (/(whats\s*app|wa\.me|watsapp|whatsap|telegram|t\.me|wechat|we\s*chat|weixin|signal|viber|skype|line\s*id|instagram|insta\b|facebook|fb\.com|messenger|tiktok|snapchat|discord)/.test(s)) return true;
+    if (/(^|\s)@[a-z0-9_.]{3,}/.test(s) || /(https?:\/\/|www\.|\.com\b|\.hk\b|\.net\b)/.test(s)) return true;
+    while ((m = re.exec(s))) if (!/^\d{1,3}(,\d{3})+$/.test(m[0].trim()) && m[0].replace(/\D/g, '').length >= 8) return true;
+    return (s.match(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/g) || []).length >= 6;
+  };
+  U.RELEASE = { transfer: 'When the miles/points or account are transferred', ticket_issued: 'When the ticket is issued', departure: 'When the passenger departs', check_in: 'At hotel check-in', booking_made: 'When the booking is made' };
+  U.releaseFor = function (kind) { return kind === 'booking' ? ['ticket_issued', 'departure', 'check_in', 'booking_made'] : ['transfer', 'ticket_issued', 'booking_made']; };
   // WhatsApp is how AirMilesHK reaches every buyer and seller.
-  U.WA_NOTE = 'All offers and deals are handled only on WhatsApp. If this number is wrong or not on WhatsApp, we cannot reach you and your offer or ad will be removed.';
+  U.WA_NOTE = 'Deals are finished on WhatsApp. If this number is wrong or not on WhatsApp, we and the other member cannot reach you, and your offer or ad will be removed.';
   U.waOk = function (v) { var n = String(v || '').replace(/\D/g, ''); return /^\+?[\d\s().-]+$/.test(String(v || '').trim()) && n.length >= 8 && n.length <= 15; };
   U.WA_BAD = 'Enter your WhatsApp number with country code, e.g. +852 9123 4567.';
   U.waFieldHtml = function (id, val) {
