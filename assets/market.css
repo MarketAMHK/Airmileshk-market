@@ -292,3 +292,19 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.85rem}
 .sale-seg small{font-size:.72rem;color:var(--t3);margin-left:2px}
 .sale-seg{flex-wrap:wrap}
 .l-card.sold .l-price .v{color:var(--red)}
+/* FAQ + article pages (how-it-works, guides, programme pages) */
+details.faq{border-bottom:1px solid var(--border);padding:14px 0}
+details.faq summary{cursor:pointer;font-weight:600;color:var(--t1);list-style:none;display:flex;justify-content:space-between;gap:12px}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:'+';color:var(--gold);font-weight:400}
+details.faq[open] summary::after{content:'–'}
+details.faq p{margin:10px 0 0;color:var(--t2);line-height:1.65;font-size:.92rem;max-width:760px}
+.article{max-width:760px}
+.article h2{margin-top:40px}
+.article p,.article li{line-height:1.75;color:var(--t2)}
+.article ul,.article ol{padding-left:20px}
+.article li{margin:6px 0}
+.toc{background:var(--page);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin:24px 0;font-size:.9rem}
+.toc a{color:inherit}
+.steps.three{grid-template-columns:repeat(3,1fr)}
+@media(max-width:640px){.steps.three{grid-template-columns:1fr}}

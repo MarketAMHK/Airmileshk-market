@@ -128,10 +128,10 @@
         '</a>' +
         '<nav aria-label="Main navigation"><ul class="hk-nav-links">' +
           '<li><a href="/"' + cur('browse') + '>Browse</a></li>' +
-          '<li><a href="/sell.html"' + cur('sell') + '>List Your Miles</a></li>' +
+          '<li><a href="/sell-quote"' + cur('sell') + '>Sell Your Miles</a></li>' +
           '<li><a href="/account.html"' + cur('account') + '>My Deals</a></li>' +
           '<li><a href="/brokers"' + cur('brokers') + '>For Brokers</a></li>' +
-          '<li><a href="/#how">How It Works</a></li>' +
+          '<li><a href="/how-it-works">How It Works</a></li>' +
           '<li class="hk-dd"><a href="' + M + '/">AirMilesHK.com <span class="hk-caret">▾</span></a><div class="hk-dd-menu">' +
             mainLinks.map(function (l) { return '<a href="' + l[0] + '">' + l[1] + '</a>'; }).join('') +
           '</div></li>' +
@@ -147,10 +147,11 @@
       '</div>' +
       '<div class="hk-mobile" id="hk-mobile-menu">' +
         '<a href="/">Browse listings</a>' +
-        '<a href="/sell.html">List your miles</a>' +
+        '<a href="/sell-quote">Sell your miles: get our offer</a>' +
+        '<a href="/sell.html">List on the marketplace</a>' +
         '<a href="/account.html">My deals &amp; account</a>' +
         '<a href="/brokers">Alerts for brokers &amp; buyers</a>' +
-        '<a href="/#how">How it works</a>' +
+        '<a href="/how-it-works">How it works</a>' +
         '<a href="/admin.html" class="nav-admin hide">Admin</a>' +
         '<button class="hk-m-acc" type="button" aria-expanded="false">AirMilesHK.com <span class="hk-m-car">▾</span></button>' +
         '<div class="hk-m-sub">' + mainLinks.map(function (l, i) { return '<a href="' + l[0] + '"' + (i === mainLinks.length - 1 ? ' class="hk-m-all"' : '') + '>' + l[1] + '</a>'; }).join('') + '</div>' +
@@ -165,10 +166,10 @@
     return '' +
       '<footer class="hk-footer"><div class="hk-foot-inner"><div class="hk-foot-top">' +
         '<div class="hk-foot-brand"><img src="/assets/logo-white.png" alt="AirMilesHK logo" width="800" height="304" loading="lazy">' +
-          '<p>The AirMilesHK members marketplace — miles and hotel points, bought and sold with AirMilesHK in the middle. Independent miles broker since 2010, registered in Hong Kong and the United States.</p></div>' +
+          '<p>The AirMilesHK members marketplace — miles and hotel points, bought and sold member to member, run by AirMilesHK. Independent miles broker since 2010, registered in Hong Kong and the United States.</p></div>' +
         '<div><h4>Marketplace</h4><ul>' +
-          '<li><a href="/">Browse listings</a></li><li><a href="/sell.html">List your miles</a></li>' +
-          '<li><a href="/sell-quote">Get a sell quote</a></li><li><a href="/account.html">My deals</a></li><li><a href="/brokers">Broker alerts</a></li><li><a href="/#how">How it works</a></li>' +
+          '<li><a href="/">Browse listings</a></li><li><a href="/sell-quote">Sell to AirMilesHK</a></li>' +
+          '<li><a href="/sell.html">List your miles</a></li><li><a href="/account.html">My deals</a></li><li><a href="/brokers">Broker alerts</a></li><li><a href="/how-it-works">How it works</a></li><li><a href="/buy-sell-miles-safely">Trading safely</a></li>' +
           '<li><a href="/terms.html">Marketplace rules</a></li></ul></div>' +
         '<div><h4>Airlines</h4><ul>' +
           '<li><a href="' + M + '/cathay-pacific-asia-miles">Cathay Pacific Asia Miles</a></li>' +

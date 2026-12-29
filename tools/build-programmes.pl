@@ -68,7 +68,41 @@ for my $p (@P) {
   my $book  = $type eq 'hotel' ? 'a hotel stay' : $type eq 'airline' ? 'an award ticket' : 'a booking';
   my $N = esc($name);
   my $title = "$name " . ucfirst($unit) . " & Accounts for Sale by Members | AirMilesHK Marketplace";
-  my $desc  = "Member listings of $name $unit and accounts for sale. See balances, prices and elite status, then make an offer through AirMilesHK, which holds payment until delivery.";
+  # Flying Blue and Marriott deals always go through AirMilesHK (supabase/019 house_first); the rest are member to member.
+  my $house = $slug =~ /^(flying-blue|marriott)$/ ? 1 : 0;
+  my $desc  = $house
+    ? "Member listings of $name $unit and accounts for sale. See balances and prices, make a free offer, and AirMilesHK handles the deal and holds payment until delivery."
+    : "Buy and sell $name $unit with other members. See balances and asking prices, bid for free, agree the price on the site, then unlock the seller's contact details for a small fee.";
+  my $heroHow = $house
+    ? "Every $N deal goes through AirMilesHK, which holds the payment until the seller delivers."
+    : "Buyers and sellers agree the price on the site, then the buyer unlocks the seller's contact details for 3% (minimum US\$25) and they finish the deal directly.";
+  my $steps = $house ? <<"S" : <<"S2";
+    <li><strong>Browse or list</strong>Anyone can browse $N listings. Joining is free and needed to make an offer or list your own $unit.</li>
+    <li><strong>Make an offer</strong>Bid on part of a balance, the whole account where offered, or ask for $book. Your offer goes to AirMilesHK.</li>
+    <li><strong>AirMilesHK replies</strong>We agree the deal with the seller, then accept, counter or decline your offer, usually within hours.</li>
+    <li><strong>Pay AirMilesHK, get delivery</strong>You pay AirMilesHK, never the seller. We only pay the seller after you have received it.</li>
+S
+    <li><strong>Browse or list</strong>Anyone can browse $N listings. Joining is free and needed to make an offer or list your own $unit.</li>
+    <li><strong>Bid and chat</strong>Bid on part of a balance, the whole account where offered, or ask for $book. Chat with the seller on the deal page.</li>
+    <li><strong>Agree the price</strong>The seller accepts, counters or declines. Bidding is free, and contact details stay hidden until you agree.</li>
+    <li><strong>Unlock and finish</strong>Pay 3% of the price (minimum US\$25) to unlock the seller's WhatsApp and email, then finish the deal directly with them.</li>
+S2
+  my @faq = (
+    ["How do I buy $name $unit?", $house
+      ? "Find a $name listing, join free and make an offer. AirMilesHK agrees the deal with the seller, you pay AirMilesHK, and the seller is only paid after you receive the $unit, ticket or stay."
+      : "Find a $name listing, join free and make an offer. Agree the price with the seller on the deal page, then unlock their contact details for 3% of the price (minimum US\$25) and finish the deal directly with them."],
+    ["How much does it cost?", $house
+      ? "Joining, listing and making offers are free. The price you agree with AirMilesHK is the price you pay."
+      : "Joining, listing and bidding are free. Once a price is agreed, the buyer pays a one-off unlock fee of 3% (minimum US\$25). Sellers pay nothing."],
+    ["Who handles the payment?", $house
+      ? "AirMilesHK. You pay AirMilesHK, never the seller, and we pay the seller only after delivery."
+      : "The buyer and seller pay each other directly after unlocking contact details. AirMilesHK does not hold the money, so sellers should never transfer before they are paid and buyers should only pay for what they can check."],
+    ["Can I sell my $name $unit?", "Yes, two ways. AirMilesHK buys $name $unit and accounts itself: ask for a free quote and get a cash offer on WhatsApp. If it doesn't suit you, list them free on the marketplace, with an asking price per $one or open to offers, and let members bid."],
+    ["Does $name allow selling $unit?", "Most loyalty programmes, including $name, do not allow selling or transferring $unit or accounts, and they can cancel $unit, bookings or accounts that break their rules. You trade at your own risk. Please read the marketplace rules first."],
+  );
+  my $faqHtml = join '', map { '<details class="faq"><summary>' . esc($_->[0]) . '</summary><p>' . esc($_->[1]) . '</p></details>' } @faq;
+  my $faqLd = '{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[' .
+    join(',', map { '{"@type":"Question","name":' . jstr($_->[0]) . ',"acceptedAnswer":{"@type":"Answer","text":' . jstr($_->[1]) . '}}' } @faq) . ']}';
   my $mainUrl = $main ? "$MAIN/$main" : "$MAIN/";
   (my $mainShow = $mainUrl) =~ s{^https://}{}; $mainShow =~ s{/$}{};
   my $directQ = $type eq 'bank' ? 'Prefer selling direct for a guaranteed price?' : 'Prefer buying direct with a guarantee?';
@@ -92,13 +126,14 @@ $HEAD_FONTS
 <meta property="og:title" content="@{[esc($title)]}"><meta property="og:description" content="@{[esc($desc)]}">
 <meta property="og:url" content="$SITE/$slug"><meta property="og:image" content="https://airmileshk.com/assets/og-image.jpg">
 <script type="application/ld+json">$ld</script>
+<script type="application/ld+json">$faqLd</script>
 </head><body data-programme="$N" data-unit="$unit">
 <div id="hk-header"></div>
 <main>
 <section class="page-hero"><div class="W">
   <div class="ey"><a href="/" style="color:inherit;text-decoration:none">Marketplace</a> · $TYPE{$type}</div>
   <h1>$N $unit &amp; accounts <em>for sale by members</em></h1>
-  <p class="hs">@{[esc($blurb)]} On the AirMilesHK Marketplace, members list the $N $unit they have, and buyers make offers or request $book. When a deal is agreed, AirMilesHK holds the payment until the seller delivers.</p>
+  <p class="hs">@{[esc($blurb)]} On the AirMilesHK Marketplace, members list the $N $unit they have, and buyers make offers or request $book. $heroHow</p>
   <div class="actions mt"><a href="#listings" class="btn">See $N listings →</a><a href="/sell-quote?programme=$slug" class="btn-ghost">Sell your $N $unit</a></div>
   $directLine
 </div></section>
@@ -113,12 +148,11 @@ $HEAD_FONTS
   <div class="ey">How it works</div>
   <h2>Trading $N $unit, <em>safely</em></h2>
   <ol class="steps mt">
-    <li><strong>Browse or list</strong>Anyone can browse $N listings. Joining is free and needed to make an offer or list your own $unit.</li>
-    <li><strong>Make an offer</strong>Bid on part of a balance, the whole account where offered, or ask the seller to book $book for you.</li>
-    <li><strong>AirMilesHK replies</strong>Your offer goes to AirMilesHK, not the seller. We agree it with the seller and accept, counter or decline, usually within hours.</li>
-    <li><strong>Pay AirMilesHK, get delivery</strong>You pay AirMilesHK, never the seller. We arrange delivery and only pay the seller after you have received it.</li>
-  </ol>
+$steps  </ol>
+  <p class="mt" style="font-size:.9rem">More detail: <a class="lnk" href="/how-it-works">how the marketplace works</a> · <a class="lnk" href="/buy-sell-miles-safely">how to buy and sell $unit safely</a></p>
   <div class="note gold mt">Most loyalty programmes, including $N, do not allow selling or transferring $unit or accounts. Please read the <a class="lnk" href="/terms.html">marketplace rules</a> before you trade.</div>
+  <h3 class="mt" style="margin-top:34px">$N questions</h3>
+  <div class="mt">$faqHtml</div>
   <h3 class="mt" style="margin-top:34px">Other @{[lc $TYPE{$type}]}</h3>
   <div class="chips mt">$otherLinks</div>
 </div></section>
@@ -148,7 +182,7 @@ $index =~ s{<!--PROGRAMMES-->.*?<!--/PROGRAMMES-->}{$block}s or die "PROGRAMMES 
 spit('index.html', $index);
 
 # sitemap.xml — public pages only.
-my @urls = ('/', (map { "/$_->[0]" } @P), '/brokers', '/terms.html');
+my @urls = ('/', '/how-it-works', '/buy-sell-miles-safely', (map { "/$_->[0]" } @P), '/brokers', '/terms.html');
 spit('sitemap.xml', qq{<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n} .
   join('', map { "  <url><loc>$SITE$_</loc><lastmod>$today</lastmod></url>\n" } @urls) . "</urlset>\n");
 
