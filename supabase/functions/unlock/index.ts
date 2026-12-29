@@ -57,6 +57,12 @@ Deno.serve(async (req) => {
 
     const { data: { user } } = await asUser.auth.getUser();
     if (!user) return json({ error: "Please sign in first." }, 401);
+    if (action === "check") { // admin only: tests the Airwallex keys, reveals nothing
+      const { data: me } = await asUser.from("profiles").select("is_admin").eq("id", user.id).maybeSingle();
+      if (!me?.is_admin) return json({ error: "Admins only." }, 403);
+      await awToken();
+      return json({ ok: true, env: AW.includes("demo") ? "sandbox" : "live" });
+    }
     // Reading through the user's own session applies the normal rules: only the two parties (or an admin) see the deal.
     const { data: o } = await asUser.from("offers")
       .select("id,buyer_id,seller_id,status,total_usd,unlock_status,unlock_fee_usd,unlock_link_id,unlock_url,listing:listings(programme)")
