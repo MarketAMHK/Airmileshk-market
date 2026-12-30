@@ -160,11 +160,14 @@
           sb.from('seller_agreements').select('id,quote_id,ref,full_name,phone,email,programme,account_number,quantity,price_agreed,created_at').order('created_at', { ascending: false }).limit(1000),
           sb.from('seller_offers').select('*').order('created_at', { ascending: false }).limit(1000),
           sb.from('ad_notes').select('*').order('created_at', { ascending: false }).limit(3000),
-          sb.from('listing_checks').select('listing_id,last_sent_at,last_answer,answered_at')
+          sb.from('listing_checks').select('listing_id,last_sent_at,last_answer,answered_at'),
+          sb.from('notifications').select('id,user_id,offer_id,kind,emailed_at,read_at,created_at').not('offer_id', 'is', null).order('id', { ascending: false }).limit(5000),
+          sb.from('deal_messages').select('id,offer_id,sender_id,created_at').order('id', { ascending: false }).limit(5000)
         ]);
         return { profiles: chk(res[0]), listings: chk(res[1]), offers: chk(res[2]), quotes: chk(res[3]), events: chk(res[4]), waLog: chk(res[5]),
                  agreements: res[6].error ? [] : res[6].data, sellerOffers: res[7].error ? [] : res[7].data,
-                 adNotes: res[8].error ? [] : res[8].data, adNotesErr: res[8].error ? res[8].error.message : '', listingChecks: res[9].error ? [] : res[9].data };
+                 adNotes: res[8].error ? [] : res[8].data, adNotesErr: res[8].error ? res[8].error.message : '', listingChecks: res[9].error ? [] : res[9].data,
+                 notifs: res[10].error ? [] : res[10].data, dealMsgs: res[11].error ? [] : res[11].data };
       },
       async adminAddAdNote(p) { return chk(await sb.rpc('admin_add_ad_note', { p_listing: p.listing_id, p_kind: p.kind, p_total: p.total_usd || null, p_offer: p.offer_id || null, p_message: p.message || '' })); },
       async adminDeleteAdNote(id) { chk(await sb.rpc('admin_delete_ad_note', { p_id: id })); },
@@ -491,7 +494,8 @@
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');
         return clone({ profiles: db.profiles.slice().reverse(), listings: db.listings.slice().reverse(), offers: db.offers.slice().sort(function (a, b) { return b.updated_at < a.updated_at ? -1 : 1; }),
           quotes: db.quotes.slice().reverse(), events: db.events.slice().reverse(), waLog: db.waLog, agreements: db.agreements.slice().reverse(), sellerOffers: db.sellerOffers.slice().reverse(),
-          adNotes: db.adNotes.slice().reverse(), adNotesErr: '', listingChecks: db.listingChecks });
+          adNotes: db.adNotes.slice().reverse(), adNotesErr: '', listingChecks: db.listingChecks,
+          notifs: db.notifications.filter(function (n) { return n.offer_id; }).slice().reverse(), dealMsgs: (db.dealMessages || []).slice().reverse() });
       },
       async adminAddAdNote(p) {
         var db = load(), u = need(db); if (!u.is_admin) fail('Admins only.');

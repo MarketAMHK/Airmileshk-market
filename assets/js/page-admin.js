@@ -387,6 +387,20 @@
       '<button class="btn danger sm" data-respond="decline" data-o="' + o.id + '">Decline</button>';
     return '<div class="tcard" style="margin-top:0">' + body + '<div class="actions">' + acts + '</div></div>';
   }
+  // Did the latest alert reach each member? (email sent / opened on the site) + chat count.
+  function reachHtml(o) {
+    var ns = (d.notifs || []).filter(function (n) { return n.offer_id === o.id; });
+    function one(who, uid) {
+      var n = ns.find(function (x) { return x.user_id === uid; });   // newest first
+      if (!uid || !n) return '';
+      var t = n.read_at ? '<span style="color:var(--green,#1a7f4b)">✓ seen ' + U.ago(n.read_at) + '</span>'
+        : n.emailed_at ? 'emailed ' + U.ago(n.emailed_at) + ', <strong>not seen yet</strong>'
+        : '<strong style="color:#b42318">not emailed</strong>';
+      return '<span>' + who + ': ' + t + '</span>';
+    }
+    var chat = (d.dealMsgs || []).filter(function (m) { return m.offer_id === o.id; }).length;
+    return one('Buyer', o.buyer_id) + one('Seller', isHouse(o) ? null : o.seller_id) + (chat ? '<span>' + chat + ' chat message' + (chat > 1 ? 's' : '') + '</span>' : '');
+  }
   // One line per buyer offer on Home; click to open the offer in place.
   function offerRow(o) {
     var l = d.lById[o.listing_id] || {}, b = buyerOf(o), s = contactOf(l), unit = unitOf(l), open = openOffer === o.id;
@@ -400,7 +414,7 @@
     return '<div class="arow' + (open ? ' open' : '') + '" id="of-' + o.id + '">' +
       '<div class="arow-h" data-otoggle="' + o.id + '"><div class="arow-t"><div><span class="chip ' + badge[0] + '">' + badge[1] + '</span> <strong>' + U.esc(b.name || 'Buyer') + ' offers ' + money(o.total_usd) + '</strong> for ' +
         (o.quantity ? U.num(o.quantity) + ' ' : '') + U.esc(l.programme || '?') + ' ' + (o.kind === 'whole_account' ? 'account' : unit) + '<span class="ref">' + offerRef(o) + '</span></div>' +
-        '<div class="arow-s"><span>Seller: <strong>' + U.esc(s.name || '—') + '</strong>' + (s.phone ? ' · ' + U.esc(s.phone) : '') + '</span>' + (step ? '<span>' + step + '</span>' : '') + '<span>' + U.ago(o.updated_at) + '</span></div></div>' +
+        '<div class="arow-s"><span>Seller: <strong>' + U.esc(s.name || '—') + '</strong>' + (s.phone ? ' · ' + U.esc(s.phone) : '') + '</span>' + (step ? '<span>' + step + '</span>' : '') + '<span>' + U.ago(o.updated_at) + '</span>' + reachHtml(o) + '</div></div>' +
         '<div class="arow-go">' + (house && o.status !== 'accepted' && waNum(s.phone) && l.sale_state !== 'sold' ? '<a class="btn wa sm" href="#" data-sendwa="' + o.id + '" title="Opens WhatsApp with the message ready">WhatsApp seller ' + money(sellerPrice(o)) + '</a> ' : '') +
           (o.status === 'open' ? '<button class="btn danger sm" data-respond="decline" data-o="' + o.id + '">Decline</button> ' : '') +
           '<span class="btn ' + (open ? 'ol' : '') + ' sm">' + (open ? 'Close' : 'Open') + '</span></div></div>' +

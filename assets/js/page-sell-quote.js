@@ -31,8 +31,7 @@
     U.$$('[data-opt], #list-box').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
     U.$('#price-wrap').classList.toggle('hide', pm() !== 'fixed');
     U.$('#whole-price-field').classList.toggle('hide', !f.whole.checked);
-    U.$('#wa-box').classList.toggle('hide', !!f.email.value.trim());   // only needed when there's no email
-    U.$('#wa-box').classList.toggle('on', f.wa.checked);
+
     var t = type();
     U.$('#book-t').textContent = t === 'hotel' ? 'Book hotel stays for buyers' : t === 'airline' ? 'Issue award tickets for buyers' : 'Issue tickets or book hotel stays for buyers';
   }
@@ -50,10 +49,9 @@
     var balance = U.parseNum(f.balance.value), minq = f.partial.checked ? U.parseNum(f.minq.value) : null;
     var cpp = pm() === 'fixed' ? U.parseDec(f.cpp.value) : null, wp = pm() === 'fixed' && f.whole.checked ? U.parseDec(f.wprice.value) : null;
     var wants = f.list.checked;   // ticked = own member listing; not ticked = anonymous AirMilesHK house listing
-    if (digits.length < 7) return say('Enter your WhatsApp or phone number.');
+    if (digits.length < 8 || digits.length > 15) return say('Enter your WhatsApp number with country code.');
     if (!f.cc.value && !/^\s*\+/.test(num)) return say('Choose your country code, or type the full number starting with +.');
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say('That email address looks wrong.');
-    if (!email && !f.wa.checked) return say('Add your email, or tick "This number is on WhatsApp". We need one way to reach you about offers.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say(email ? 'That email address looks wrong.' : 'Enter your email. We need both your WhatsApp and email to reach you about offers.');
     if (!programme || programme.length < 2) return say('Choose your programme.');
     if (!balance || balance <= 0) return say('Enter your balance.');
     if (wants && !email) return say('To list under your own name, add your email (you will use it to sign in and manage your ad). Or untick the box.');
@@ -72,7 +70,7 @@
         name: name, phone: phone, email: email, programme: programme, programme_type: type(), balance: balance,
         sell_partial: f.partial.checked, min_per_deal: minq || null, sell_whole: f.whole.checked, offers_booking: f.book.checked,
         price_mode: pm(), price_cpp: cpp, whole_price_usd: wp, wants_listing: wants, website: f.hp.value,
-        whatsapp_confirmed: !email && f.wa.checked
+        whatsapp_confirmed: true
       });
       var unit = type() === 'hotel' ? 'points' : 'miles';
       var listedLine = res.listing_type === 'member' ? (res.attach === 'existing_member' ? 'Yes, under my own account (paused)' : 'Yes, under my own name') : 'No (AirMilesHK may advertise it anonymously)';

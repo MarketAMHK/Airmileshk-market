@@ -34,15 +34,15 @@
   <form id="qf" class="form-card" novalidate>
     <h3>Your details</h3>
     <div class="f-field"><label class="f-label" for="q-name">Name</label><input class="f-input" id="q-name" autocomplete="name" maxlength="120"></div>
-    <div class="f-field"><label class="f-label" for="q-num">WhatsApp / phone number *</label>
+    <div class="f-field"><label class="f-label" for="q-num">WhatsApp number *</label>
       <div class="phone-row">
         <select class="f-select" id="q-cc" aria-label="Country code"></select>
         <input class="f-input" id="q-num" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="9123 4567" required maxlength="25">
       </div>
       <div class="f-hint">We reply on WhatsApp. Choose "Other" to type the full number with its country code.</div></div>
-    <div class="f-field"><label class="f-label" for="q-email">Email (optional)</label><input class="f-input" id="q-email" type="email" autocomplete="email" maxlength="200">
-      <div class="f-hint">With an email, your marketplace ad comes with your own login, so you can edit it and hear from us about offers.</div></div>
-    <label class="f-check" id="wa-box"><input type="checkbox" id="q-wa"><span><span class="t">This number is on WhatsApp</span>
+    <div class="f-field"><label class="f-label" for="q-email">Email *</label><input class="f-input" id="q-email" type="email" autocomplete="email" maxlength="200" required>
+      <div class="f-hint">We need both your WhatsApp and email to reach you about offers. Without them we can't list or buy your miles.</div></div>
+    <label class="f-check hide" id="wa-box"><input type="checkbox" id="q-wa"><span><span class="t">This number is on WhatsApp</span>
       <span class="d" style="display:block">No email? Then we reach you only on WhatsApp about offers, so we need a working WhatsApp number. Your ad goes live after we receive your WhatsApp message.</span></span></label>
 
     <h3 class="mt">What you're selling</h3>
